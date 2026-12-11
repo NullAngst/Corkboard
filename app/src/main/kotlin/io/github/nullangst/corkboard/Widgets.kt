@@ -396,8 +396,12 @@ class Widgets(private val act: HomeActivity) {
                 emptyList()
             }
         }.filter { it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0 }
-        fun appLabel(pkg: String, serial: Long) =
-            Apps.apps.values.firstOrNull { it.key.pkg == pkg && it.key.user == serial }?.label ?: pkg
+        // App names by package and profile, built once: search and sorting ask for them over and over.
+        val appLabels = HashMap<Pair<String, Long>, String>()
+        for (a in Apps.apps.values) appLabels.putIfAbsent(a.key.pkg to a.key.user, a.label)
+        fun appLabel(pkg: String, serial: Long) = appLabels[pkg to serial] ?: pkg
+        val serials = HashMap<android.os.UserHandle, Long>()
+        fun serialOf(info: AppWidgetProviderInfo) = serials.getOrPut(info.profile) { Apps.serial(info.profile) }
         val labels = providers.associateWith { it.loadLabel(act.packageManager)?.toString().orEmpty() }
         // Loaded once per picker, not on every keystroke in the search box.
         val previews = HashMap<AppWidgetProviderInfo, android.graphics.drawable.Drawable?>()
@@ -423,9 +427,9 @@ class Widgets(private val act: HomeActivity) {
             val q = query.trim().lowercase()
             val shown = providers.filter { p ->
                 q.isEmpty() || labels[p].orEmpty().lowercase().contains(q) ||
-                    appLabel(p.provider.packageName, Apps.serial(p.profile)).lowercase().contains(q)
+                    appLabel(p.provider.packageName, serialOf(p)).lowercase().contains(q)
             }
-            val groups = shown.groupBy { it.provider.packageName to Apps.serial(it.profile) }
+            val groups = shown.groupBy { it.provider.packageName to serialOf(it) }
             if (groups.isEmpty()) list.addView(TextView(act).apply {
                 text = act.getString(R.string.no_widgets)
                 setTextColor(pal.textDim)

@@ -59,7 +59,11 @@ object Apps {
     var listener: (() -> Unit)? = null
     var shortcutsListener: (() -> Unit)? = null
 
-    val me: Long get() = serial(Process.myUserHandle())
+    /**
+     * This user's own serial. Read once: it never changes while the process lives, and asking
+     * UserManager is a call into the system, made for every icon and every drawer cell.
+     */
+    val me: Long by lazy { serial(Process.myUserHandle()) }
 
     fun init(ctx: Context) {
         Usage.init(ctx)
@@ -297,9 +301,16 @@ object Apps {
             listener?.invoke()
         }
 
+        /**
+         * Chat apps republish their shortcuts on nearly every message. Only pinned shortcuts on the
+         * home screen draw from them, so the app's own icon stays cached, and the home screen is
+         * only rebuilt when it shows one of that app's shortcuts.
+         */
         override fun onShortcutsChanged(packageName: String, shortcuts: MutableList<ShortcutInfo>, user: UserHandle) {
-            IconRenderer.clearPackage(packageName)
-            shortcutsListener?.invoke()
+            IconRenderer.clearShortcuts(packageName)
+            val s = serial(user)
+            val shown = Store.layout.allItems().any { it is ShortcutItem && it.pkg == packageName && it.user == s }
+            if (shown) shortcutsListener?.invoke()
         }
     }
 

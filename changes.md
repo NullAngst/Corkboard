@@ -1,5 +1,20 @@
 # Changes
 
+2026.12.11 - Bug fixes and performance
+
+* Drawer: a quick fling down closes it again. The fling speed was measured in the drawer's own coordinates, and since the drawer follows the finger while closing, the finger barely moved in them, so a fling read as no fling and the drawer sprang back open unless dragged past a quarter of the screen
+* Drawer search: Enter on a hardware keyboard opens the top app once instead of twice. Android calls the search box's action on key down and again on key up; it now acts on key up only. This also stops one open counting twice toward Most used apps
+* Shortcut updates no longer wipe the app's icon. Chat apps republish their shortcuts on nearly every message, and each time Corkboard threw away that app's icon from memory and from the disk cache, drew it again from the APK, wrote a new PNG and rebuilt the whole home screen. Now only that app's pinned shortcut icons are dropped, and the home screen is rebuilt only when it shows one of them
+* System icon shape: a change of the system's icon shape (a theme overlay) shows up on the home screen. That change recreates the home screen instead of reaching onConfigurationChanged, so the shape stayed cached in memory, and the disk cache kept serving icons in the old shape. The icon cache keys now carry a fingerprint of the system shape, and the memory cache starts fresh when the home screen is recreated. Existing disk cache files miss once after updating, so the first start after the update is a little slower
+* Rotating the phone (with rotation allowed) or a window size change no longer empties the icon memory cache. Neither changes how an icon looks
+* Automatic backup: if cleaning out old backups fails, the new backup still counts as made. Before, it was reported as failed and tried again 30 minutes later, adding another file each time
+* The user's own profile serial is read once instead of asking Android for it for every icon and every drawer cell, which made each drawer keystroke and each home screen rebuild call into the system once per app
+* Icon labels are cut to fit once and remembered, instead of on every frame of a scroll or animation
+* Square legacy icon check reads only the icon's border instead of looping over every pixel
+* Widget picker: app names and profile serials are looked up once per picker instead of scanning every installed app for every widget on each keystroke
+
+Reasons for changes: requested review for bugs and optimizations. The fling and Enter fixes are user-visible bugs; the shortcut change was the largest needless cost, since it ran on a timer set by other apps; the rest trims repeated work on paths that run per icon or per keystroke.
+
 2026.11.27 - Drawer bug fix
 
 * The first app in the drawer opens on tap again. This covers the top-left app in the full list and the first search result. Enter already worked
