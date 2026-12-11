@@ -67,13 +67,40 @@ object IconRenderer {
     /** Memory only. The disk cache keys carry every setting, so stale files are just never asked for again. */
     fun clear() {
         cache.evictAll()
-        // The system shape can change with a theme overlay, which arrives as a configuration change.
+        // The system shape can change with a theme overlay. That recreates the home screen rather
+        // than calling onConfigurationChanged, so HomeActivity.onCreate calls this to read it again.
         unitPaths.clear()
+        systemMask = null
     }
 
     fun clearPackage(pkg: String) {
         for (k in cache.snapshot().keys) if (k.contains(pkg)) cache.remove(k)
         DiskIcons.clearPackage(pkg)
+    }
+
+    /** Pinned shortcut icons of one app. Its own icon stays: shortcut updates never change it. */
+    fun clearShortcuts(pkg: String) {
+        val prefix = "s|$pkg|"
+        for (k in cache.snapshot().keys) if (k.startsWith(prefix)) cache.remove(k)
+    }
+
+    /**
+     * A fingerprint of the system icon shape, part of every cache key: with the "system" shape, a
+     * new mask from a theme overlay must not be served old icons from the disk cache.
+     */
+    private var systemMask: String? = null
+
+    private fun shapeKey(): String {
+        var mask = systemMask
+        if (mask == null) {
+            mask = try {
+                unitPath("system")?.approximate(1f)?.contentHashCode()?.toString(16) ?: "-"
+            } catch (_: Throwable) {
+                "-"
+            }
+            systemMask = mask
+        }
+        return "${Store.layout.settings.shape}.$mask"
     }
 
     /** Home and drawer icon size in pixels for the current settings. */
@@ -162,7 +189,7 @@ object IconRenderer {
         val app = Apps.find(key) ?: return null
         val s = override ?: Store.layout.icons["app:$key"]
         val themed = themedColors(ctx)
-        val k = "a|$key|${app.version}|${s?.look()}|$size|${Store.layout.settings.shape}|${themedKey(themed)}"
+        val k = "a|$key|${app.version}|${s?.look()}|$size|${shapeKey()}|${themedKey(themed)}"
         // Private space icons stay in memory only, never in the disk cache.
         val disk = !PrivateSpace.isPrivate(key.user)
         if (override == null) {
@@ -337,7 +364,7 @@ object IconRenderer {
     /** The drawer button: a dots grid in the global shape. */
     fun drawerButton(ctx: Context, size: Int = sizePx(ctx)): Bitmap {
         val pal = Themes.palette(ctx)
-        val k = "drawer|$size|${Store.layout.settings.shape}|${pal.surface}|${pal.text}"
+        val k = "drawer|$size|${shapeKey()}|${pal.surface}|${pal.text}"
         cache.get(k)?.let { return it }
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
@@ -353,7 +380,7 @@ object IconRenderer {
 
     fun shortcut(ctx: Context, item: ShortcutItem, size: Int = sizePx(ctx), override: IconSettings? = null): Bitmap {
         val s = override ?: Store.layout.icons["item:${item.id}"]
-        val k = "s|${item.pkg}|${item.shortcutId}|${item.user}|${s?.look()}|$size|${Store.layout.settings.shape}"
+        val k = "s|${item.pkg}|${item.shortcutId}|${item.user}|${s?.look()}|$size|${shapeKey()}"
         if (override == null) cache.get(k)?.let { return it }
         val src = Shortcuts.icon(ctx, item)
         val bmp = render(ctx, src, s, size, Apps.user(item.user))
@@ -366,7 +393,7 @@ object IconRenderer {
         val pal = Themes.palette(ctx)
         // Each app's own look and version are in the key, so editing an app's icon updates the preview.
         val apps = f.apps.take(4).joinToString { "$it/${Apps.apps[it]?.version}/${Store.layout.icons["app:$it"]?.look()}" }
-        val k = "f|${f.id}|$apps|${s?.look()}|$size|${Store.layout.settings.shape}|${pal.panel}|${themedKey(themedColors(ctx))}"
+        val k = "f|${f.id}|$apps|${s?.look()}|$size|${shapeKey()}|${pal.panel}|${themedKey(themedColors(ctx))}"
         if (override == null) cache.get(k)?.let { return it }
         val bmp = render(ctx, null, s, size, null) { c, sz ->
             c.drawColor(pal.panel)
@@ -511,10 +538,15 @@ object IconRenderer {
     private fun isFullBleed(px: IntArray, size: Int): Boolean {
         var total = 0
         var opaque = 0
-        for (y in 0 until size) for (x in 0 until size) {
-            if (x in 2 until size - 2 && y in 2 until size - 2) continue
-            total++
-            if (px[y * size + x] ushr 24 >= 242) opaque++
+        for (y in 0 until size) {
+            // Only the border is read: whole rows at the top and bottom, two pixels each side between.
+            val edgeRow = y < 2 || y >= size - 2
+            var x = 0
+            while (x < size) {
+                total++
+                if (px[y * size + x] ushr 24 >= 242) opaque++
+                x = if (!edgeRow && x == 1) maxOf(2, size - 2) else x + 1
+            }
         }
         return total > 0 && opaque >= total * 0.95
     }

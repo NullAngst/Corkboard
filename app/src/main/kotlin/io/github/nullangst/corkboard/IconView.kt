@@ -147,10 +147,23 @@ class IconView(ctx: Context) : View(ctx) {
         }
         if (dot && b != null) drawDot(canvas, (width - size) / 2f + size, top, size, b)
         if (showLabel && label.isNotEmpty()) {
-            val pad = resources.displayMetrics.density * 4
-            val text = TextUtils.ellipsize(label, textPaint, width - 2 * pad, TextUtils.TruncateAt.END).toString()
-            canvas.drawText(text, width / 2f, top + size + textPaint.textSize * 1.15f, textPaint)
+            canvas.drawText(fittedLabel(), width / 2f, top + size + textPaint.textSize * 1.15f, textPaint)
         }
+    }
+
+    // The label cut to fit, remembered: onDraw runs every frame of a scroll or an animation.
+    private var fitText: String? = null
+    private var fitFor: String? = null
+    private var fitWidth = -1
+
+    private fun fittedLabel(): String {
+        fitText?.let { if (fitFor == label && fitWidth == width) return it }
+        val pad = resources.displayMetrics.density * 4
+        val t = TextUtils.ellipsize(label, textPaint, width - 2 * pad, TextUtils.TruncateAt.END).toString()
+        fitText = t
+        fitFor = label
+        fitWidth = width
+        return t
     }
 
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -117,6 +117,9 @@ class HomeActivity : Activity() {
         Shade.init(this)
         Haptics.init(this)
         Dots.sync(this)
+        // Dark mode, density and theme overlays (system icon shape, wallpaper colors) all recreate this
+        // activity while the process lives on: start from fresh shapes and an empty memory cache.
+        IconRenderer.clear()
         pal = Themes.palette(this)
         applyRotation()
         edgeToEdge()
@@ -188,9 +191,12 @@ class HomeActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
     }
 
+    /**
+     * Rotation, window size and keyboard changes land here (see configChanges in the manifest).
+     * None of them changes how an icon looks, so the icon cache stays and only the layout is redone.
+     */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        IconRenderer.clear()
         rebind()
     }
 

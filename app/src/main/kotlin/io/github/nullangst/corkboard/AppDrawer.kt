@@ -14,6 +14,7 @@ import android.os.Build
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -138,8 +139,11 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
             hint = context.getString(R.string.search_apps)
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_GO
-            setOnEditorActionListener { _, _, _ ->
-                cells.firstOrNull { it != null }?.let { act.launchApp(this, it.key) }
+            setOnEditorActionListener { _, _, event ->
+                // A hardware Enter key calls this on key down and again on key up: open once, on up.
+                if (event == null || event.action == KeyEvent.ACTION_UP) {
+                    cells.firstOrNull { it != null }?.let { act.launchApp(this, it.key) }
+                }
                 true
             }
             addTextChangedListener(object : TextWatcher {
@@ -412,14 +416,32 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
                 if (!closing && !onStrip && dy > slop && dy > abs(dx) && !grid.canScrollVertically(-1)) closing = true
             }
         }
-        vt?.addMovement(ev)
+        track(ev)
         return closing
+    }
+
+    /**
+     * Feeds the velocity tracker screen coordinates. The drawer follows the finger while it closes,
+     * so in its own coordinates the finger barely moves, and a quick fling down read as no fling.
+     */
+    private fun track(ev: MotionEvent) {
+        val t = vt ?: return
+        val e = MotionEvent.obtain(ev)
+        e.setLocation(ev.rawX, ev.rawY)
+        t.addMovement(e)
+        e.recycle()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        vt?.recycle()
+        vt = null
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!closing) return super.onTouchEvent(ev)
-        vt?.addMovement(ev)
+        track(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> translationY = (ev.rawY - downY).coerceAtLeast(0f)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

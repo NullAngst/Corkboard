@@ -137,7 +137,12 @@ object AutoBackup {
             }
             throw t
         }
-        prune(ctx, tree, dirId)
+        // The backup is written. A folder that can't be listed or a file that can't be deleted only
+        // leaves an extra old backup; it must not report this one as failed and send it round again.
+        try {
+            prune(ctx, tree, dirId)
+        } catch (_: Exception) {
+        }
     }
 
     /** Deletes all but the newest automatic backups, as many as the user chose to keep. Names sort by date. */
