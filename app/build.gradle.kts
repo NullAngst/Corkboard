@@ -74,5 +74,5 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     // The real org.json for tests: Android's copy is only a stub off the device.
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
 }
