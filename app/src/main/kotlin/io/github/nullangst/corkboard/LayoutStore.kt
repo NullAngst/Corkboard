@@ -349,8 +349,9 @@ object Store {
     private val stagingDir: File get() = File(filesDir, "import-staging")
 
     /**
-     * Icon files picked in Edit icon but not saved yet. A package change can run [cleanIcons] while
-     * the editor is open, and without this it would delete the image the user just picked.
+     * Icon files the layout doesn't point at but something still needs: picked in Edit icon and not
+     * saved yet, or in use before a removal that can still be undone. A package change can run
+     * [cleanIcons] at any moment, and without this it would delete them.
      */
     val pendingIcons: MutableSet<String> = HashSet()
 
@@ -416,9 +417,13 @@ object Store {
         save()
     }
 
+    /** Names of the custom icon files the layout points at. */
+    fun usedIcons(): Set<String> =
+        layout.icons.values.flatMap { listOfNotNull(it.file, it.monoFile) }.map { it.substringAfterLast('/') }.toSet()
+
     /** Deletes custom icon files nothing points at any more. */
     fun cleanIcons() {
-        val used = layout.icons.values.flatMap { listOfNotNull(it.file, it.monoFile) }.map { it.substringAfterLast('/') }.toSet()
+        val used = usedIcons()
         iconsDir.listFiles()?.forEach { if (it.name !in used && it.name !in pendingIcons) it.delete() }
     }
 

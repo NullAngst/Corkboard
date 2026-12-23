@@ -8,6 +8,7 @@ package io.github.nullangst.corkboard
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetHost
+import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -19,6 +20,8 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import java.io.IOException
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -177,14 +180,26 @@ class SettingsActivity : Activity() {
             Ui.tint(this, pal)
             setPadding(Ui.dp(context, 24f), Ui.dp(context, 8f), Ui.dp(context, 24f), Ui.dp(context, 8f))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                    sizeLabel.text = getString(R.string.s_size, 80 + p * 5)
+                private var touching = false
+
+                private fun apply(p: Int) {
+                    s.iconSize = 80 + p * 5
+                    changed(true)
                 }
 
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    sizeLabel.text = getString(R.string.s_size, 80 + p * 5)
+                    // TalkBack and keyboard steps come with no start or stop, so each one is saved as it comes.
+                    if (fromUser && !touching) apply(p)
+                }
+
+                override fun onStartTrackingTouch(sb: SeekBar?) {
+                    touching = true
+                }
+
                 override fun onStopTrackingTouch(sb: SeekBar?) {
-                    s.iconSize = 80 + (sb?.progress ?: 4) * 5
-                    changed(true)
+                    touching = false
+                    sb?.let { apply(it.progress) }
                 }
             })
         })
@@ -296,13 +311,13 @@ class SettingsActivity : Activity() {
             val name = "corkboard-backup-" + SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) + ".zip"
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip")
                 .putExtra(Intent.EXTRA_TITLE, name)
-            startActivityForResult(i, reqExport)
+            openPicker(i, reqExport)
         })
         add(Ui.row(this, pal, str(R.string.s_import), str(R.string.s_import_sub)) {
             confirm(str(R.string.s_import_title), str(R.string.s_import_msg), str(R.string.s_choose_file)) {
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/octet-stream", "application/x-zip-compressed"))
-                startActivityForResult(i, reqImport)
+                openPicker(i, reqImport)
             }
         })
 
@@ -364,16 +379,32 @@ class SettingsActivity : Activity() {
         return getString(R.string.b_last, at)
     }
 
-    private fun pickFolder() {
-        val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+    private fun pickFolder() = openPicker(
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
-        )
+        ),
+        reqTree,
+    )
+
+    /** Opens Android's file or folder picker. A phone without one gets a message, not a crash. */
+    private fun openPicker(i: Intent, request: Int) {
         try {
-            startActivityForResult(i, reqTree)
+            startActivityForResult(i, request)
         } catch (_: Exception) {
             Toast.makeText(this, R.string.no_picker, Toast.LENGTH_SHORT).show()
         }
     }
+
+    /**
+     * Opens a file to replace what's in it. Plain "w" doesn't empty a file that's already there, so a
+     * shorter backup saved over a longer one kept the old one's tail. Storage apps that don't know
+     * "wt" get "w".
+     */
+    private fun openEmptied(cr: ContentResolver, uri: Uri): OutputStream = try {
+        cr.openOutputStream(uri, "wt")
+    } catch (_: Exception) {
+        cr.openOutputStream(uri, "w")
+    } ?: throw IOException("No output")
 
     private fun cacheSummary(): String {
         val mb = Store.layout.settings.diskCacheMb
@@ -413,8 +444,7 @@ class SettingsActivity : Activity() {
                 val app = applicationContext
                 Thread {
                     val ok = try {
-                        val out = app.contentResolver.openOutputStream(uri) ?: throw java.io.IOException("No output")
-                        out.use { Store.exportZip(it, json) }
+                        openEmptied(app.contentResolver, uri).use { Store.exportZip(it, json) }
                         true
                     } catch (_: Exception) {
                         false

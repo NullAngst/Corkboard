@@ -30,6 +30,9 @@ private const val UNDO_MS = 5000
 class Undo(private val act: HomeActivity) {
     private var before: JSONObject? = null
     private val later = ArrayList<() -> Unit>()
+
+    /** Custom icon files in use before the change, kept while Undo could need them. */
+    private var kept: Set<String> = emptySet()
     private lateinit var bar: LinearLayout
     private lateinit var text: TextView
     private val timeout = Runnable { commit() }
@@ -76,6 +79,8 @@ class Undo(private val act: HomeActivity) {
     fun change(message: Int, after: (() -> Unit)? = null, edit: () -> Unit) {
         commit()
         before = Store.toJson(Store.layout)
+        kept = Store.usedIcons()
+        Store.pendingIcons.addAll(kept)
         edit()
         after?.let { later.add(it) }
         Store.save()
@@ -108,6 +113,11 @@ class Undo(private val act: HomeActivity) {
         bar.animate().alpha(0f).setDuration(120).withEndAction { bar.visibility = View.GONE }.start()
     }
 
+    private fun releaseIcons() {
+        Store.pendingIcons.removeAll(kept)
+        kept = emptySet()
+    }
+
     /** The change is final: forget the copy and finish what was held back. */
     fun commit() {
         if (before == null && later.isEmpty()) return
@@ -116,6 +126,7 @@ class Undo(private val act: HomeActivity) {
         val steps = later.toList()
         later.clear()
         steps.forEach { it() }
+        releaseIcons()
         Store.cleanIcons()
     }
 
@@ -125,6 +136,7 @@ class Undo(private val act: HomeActivity) {
         before = null
         later.clear()
         Store.replace(Store.fromJson(b))
+        releaseIcons()
         // Anything installed or removed in the meantime is put right again.
         Apps.reconcile()
         act.rebind()

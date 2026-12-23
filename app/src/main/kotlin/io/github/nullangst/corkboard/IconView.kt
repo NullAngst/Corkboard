@@ -72,7 +72,8 @@ class IconView(ctx: Context) : View(ctx) {
         set(value) {
             if (field == value) return
             field = value
-            animate().scaleX(if (value) 1.12f else 1f).scaleY(if (value) 1.12f else 1f).setDuration(120).start()
+            // Start delay 0: see CellGrid.onLayout.
+            animate().scaleX(if (value) 1.12f else 1f).scaleY(if (value) 1.12f else 1f).setStartDelay(0).setDuration(120).start()
         }
 
     init {

@@ -33,7 +33,7 @@ fi
 extra=$(printf '%s\n' "$deps" | grep -Ev "$allowed" || true)
 if [ -n "$extra" ]; then
     printf 'The release build pulls in libraries besides the Kotlin standard library:\n%s\n' "$extra" >&2
-    printf 'If that is intended, add them to "allowed" in %s and explain why in changes.md.\n' "$0" >&2
+    printf 'If that is intended, add them to "allowed" in %s and explain why in CHANGELOG.md.\n' "$0" >&2
     exit 1
 fi
 

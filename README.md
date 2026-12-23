@@ -230,6 +230,11 @@ The workflow fails with a clear message if it was run on a branch instead of a t
 
 To check an APK's provenance: `gh attestation verify Corkboard-v1.2.0.apk --repo NullAngst/Corkboard`
 
+## More
+
+- [CHANGELOG.md](CHANGELOG.md): what changed in each update, and why.
+- [maintenance.md](maintenance.md): what to check every couple of months.
+
 ## Credits and licence
 
 GPL-3.0, same as Lawnchair. See [LICENSE](LICENSE).

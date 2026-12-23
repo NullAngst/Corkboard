@@ -20,6 +20,9 @@ class Workspace(ctx: Context) : ViewGroup(ctx) {
     var onPageChanged: ((Int) -> Unit)? = null
     private val scroller = OverScroller(context, DecelerateInterpolator(1.6f))
     private var dragStart = 0
+
+    /** A finger is moving the pages. A widget updating meanwhile lays them out again, and must not snap them back. */
+    private var held = false
     private val fling = 500 * resources.displayMetrics.density
 
     init {
@@ -50,11 +53,12 @@ class Workspace(ctx: Context) : ViewGroup(ctx) {
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         for ((i, p) in pages.withIndex()) p.layout(i * w, 0, (i + 1) * w, b - t)
-        if (scroller.isFinished) scrollTo(current * w, 0)
+        if (scroller.isFinished && !held) scrollTo(current * w, 0)
     }
 
     fun beginDrag() {
         scroller.forceFinished(true)
+        held = true
         dragStart = scrollX
     }
 
@@ -74,6 +78,7 @@ class Workspace(ctx: Context) : ViewGroup(ctx) {
     }
 
     fun snapTo(i: Int, animate: Boolean = true) {
+        held = false
         val old = current
         current = i.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
         val dx = current * width - scrollX
