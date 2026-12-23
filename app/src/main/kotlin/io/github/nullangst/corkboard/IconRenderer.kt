@@ -201,7 +201,8 @@ object IconRenderer {
         }
         val src = appSource(ctx, app)
         val bmp = themed(ctx, src, s, size, app.user, themed) ?: render(ctx, src, s, size, app.user)
-        if (override == null) {
+        // An icon Android wouldn't hand over comes out blank: not kept, so the next look tries again.
+        if (override == null && src != null) {
             cache.put(k, bmp)
             if (disk) DiskIcons.put(ctx, k, key.pkg, bmp)
         }
@@ -384,7 +385,8 @@ object IconRenderer {
         if (override == null) cache.get(k)?.let { return it }
         val src = Shortcuts.icon(ctx, item)
         val bmp = render(ctx, src, s, size, Apps.user(item.user))
-        if (override == null) cache.put(k, bmp)
+        // No picture while Corkboard isn't the default home app: a blank kept here outlived becoming it.
+        if (override == null && src != null) cache.put(k, bmp)
         return bmp
     }
 

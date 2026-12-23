@@ -273,9 +273,10 @@ class DragDrop(private val act: HomeActivity) {
             if (!st.moved) return
             act.closeFolder()
         }
-        // Lifting an app in the drawer and moving it drops you on the home screen to place it.
+        // Lifting an app in the drawer, or a shortcut in its menu, and moving it drops you on the home
+        // screen to place it.
         if (act.drawer.isOpen) {
-            if (st.source == Src.DRAWER && st.moved) {
+            if ((st.source == Src.DRAWER || st.source == Src.SHORTCUT) && st.moved) {
                 act.drawer.close()
                 Haptics.play(act.root, Haptics.PLACE, Haptics.Fx.TICK)
             } else {
@@ -365,7 +366,11 @@ class DragDrop(private val act: HomeActivity) {
                 st.folderTarget?.let { (grid.viewFor(it) as? IconView)?.hot = false }
                 st.folderTarget = null
                 st.folderCandidate = occupant
+                // No cell is picked over the middle of an app, and what the last cell allowed must not
+                // carry over: a quick drop here put the item in column -1, off the screen.
                 st.cellX = -1
+                st.placeOk = false
+                st.refused = true
                 grid.clearOutline()
                 handler.postDelayed(folderRunnable, 500)
             }
@@ -400,6 +405,8 @@ class DragDrop(private val act: HomeActivity) {
     // ---- Dropping ----
 
     private fun onDrop(st: DragState, x: Float, y: Float): Boolean {
+        // Let go right after a page flip, without moving: no cell is picked on the new page yet.
+        if (st.moved && st.grid == null && st.dropHover == DropBar.Target.NONE) onMove(st, x, y)
         handler.removeCallbacks(flipRunnable)
         handler.removeCallbacks(reorderRunnable)
         if (!st.moved) {
@@ -452,6 +459,8 @@ class DragDrop(private val act: HomeActivity) {
     private fun dropIntoFolder(st: DragState, target: Item): Boolean {
         val key = st.key ?: return false
         val l = Store.layout
+        // The target can be uninstalled mid-drag. Checked before the item leaves its old spot, or it's lost.
+        val list = l.containerOf(target) ?: return false
         when (st.source) {
             Src.PAGE, Src.DOCK -> st.item?.let { l.remove(it) }
             Src.FOLDER -> st.folder?.apps?.remove(key)
@@ -460,7 +469,6 @@ class DragDrop(private val act: HomeActivity) {
         when (target) {
             is FolderItem -> if (key !in target.apps) target.apps.add(key)
             is AppItem -> {
-                val list = l.containerOf(target) ?: return false
                 val f = FolderItem(l.newId(), act.getString(R.string.folder_default), mutableListOf(target.key, key))
                 f.x = target.x
                 f.y = target.y

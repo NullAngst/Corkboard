@@ -15,6 +15,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -147,21 +149,38 @@ object Dots {
     }
 }
 
+/** How long notification changes are gathered before the dots are counted again. */
+private const val COUNT_DELAY_MS = 250L
+
 /** The listener itself. See [Dots] for what it reads and why. Disabled in the manifest. */
 class DotListener : NotificationListenerService() {
+    private val main = Handler(Looper.getMainLooper())
+    private val count = Runnable { recount() }
+
+    /**
+     * Counts once per burst. A download updates its notification several times a second, and every
+     * count asks Android for all notifications again.
+     */
+    private fun countSoon() {
+        if (!main.hasCallbacks(count)) main.postDelayed(count, COUNT_DELAY_MS)
+    }
+
     override fun onListenerConnected() {
         Store.init(this)
         Apps.init(this)
         recount()
     }
 
-    override fun onListenerDisconnected() = Dots.update(emptySet())
+    override fun onListenerDisconnected() {
+        main.removeCallbacks(count)
+        Dots.update(emptySet())
+    }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) = recount()
+    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) = countSoon()
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?) = recount()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?) = countSoon()
 
-    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) = recount()
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) = countSoon()
 
     private fun recount() {
         if (!Dots.on()) {

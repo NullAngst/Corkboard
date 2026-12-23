@@ -90,7 +90,8 @@ class CellGrid(ctx: Context, var cols: Int, var rows: Int) : ViewGroup(ctx) {
                 v.animate().cancel()
                 v.translationX = (from.x - left).toFloat()
                 v.translationY = (from.y - top).toFloat()
-                v.animate().translationX(0f).translationY(0f).setDuration(160).start()
+                // The coming-home animation leaves its start delay on the view: without 0 here the slide waits too.
+                v.animate().translationX(0f).translationY(0f).setStartDelay(0).setDuration(160).start()
             }
         }
         slideFrom.clear()

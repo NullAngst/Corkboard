@@ -10,6 +10,7 @@ package io.github.nullangst.corkboard
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.ActivityOptions
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
@@ -247,7 +248,8 @@ class Widgets(private val act: HomeActivity) {
 
     // ---- Bind and setup ----
 
-    private class Pending(val info: AppWidgetProviderInfo, val page: Int, val x: Int, val y: Int, val w: Int, val h: Int, val existing: WidgetItem?) {
+    /** [page] is the page itself, not its number: an empty page before it can go while a setup screen is open. */
+    private class Pending(val info: AppWidgetProviderInfo, val page: List<Item>?, val x: Int, val y: Int, val w: Int, val h: Int, val existing: WidgetItem?) {
         var id = -1
     }
 
@@ -256,7 +258,7 @@ class Widgets(private val act: HomeActivity) {
     /** Starts adding a widget at a spot. Android asks for bind permission the first time per app. */
     fun add(info: AppWidgetProviderInfo, page: Int, x: Int, y: Int, w: Int, h: Int, existing: WidgetItem? = null) {
         cancel()
-        val p = Pending(info, page, x, y, w, h, existing)
+        val p = Pending(info, Store.layout.pages.getOrNull(page), x, y, w, h, existing)
         p.id = host.allocateAppWidgetId()
         pending = p
         val ok = try {
@@ -291,12 +293,24 @@ class Widgets(private val act: HomeActivity) {
         add(info, l.pages.size, 0, 0, s.x, s.y)
     }
 
+    /**
+     * Android 14 can drop a widget's setup screen as a background start unless the launcher says it
+     * may open, which comes back as a cancelled setup. Launcher3 passes the same.
+     */
+    private fun setupOptions(): Bundle? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        @Suppress("DEPRECATION")
+        return ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            .toBundle()
+    }
+
     private fun configure(p: Pending) {
         val optional = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             p.info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
         if (p.info.configure != null && !optional) {
             try {
-                host.startAppWidgetConfigureActivityForResult(act, p.id, 0, REQ_CONFIG, null)
+                host.startAppWidgetConfigureActivityForResult(act, p.id, 0, REQ_CONFIG, setupOptions())
                 return
             } catch (_: Exception) {
             }
@@ -315,13 +329,13 @@ class Widgets(private val act: HomeActivity) {
         if (p.existing == null) {
             item.w = p.w
             item.h = p.h
-            while (l.pages.size <= p.page) l.pages.add(mutableListOf())
-            val g = l.occupancy(l.pages[p.page], l.settings.columns, l.settings.rows)
-            if (Layout.fits(g, p.x, p.y, p.w, p.h)) {
+            val page = l.pages.firstOrNull { it === p.page }
+            if (page != null && Layout.fits(l.occupancy(page, l.settings.columns, l.settings.rows), p.x, p.y, p.w, p.h)) {
                 item.x = p.x
                 item.y = p.y
-                l.pages[p.page].add(item)
+                page.add(item)
             } else {
+                // No page yet, or the spot got taken: the first free one, on a new page if need be.
                 l.placeFirstFree(item)
             }
         }
@@ -360,7 +374,7 @@ class Widgets(private val act: HomeActivity) {
     /** Opens the widget's own settings screen, the same one it showed when it was added. */
     fun reconfigure(item: WidgetItem) {
         try {
-            host.startAppWidgetConfigureActivityForResult(act, item.widgetId, 0, REQ_RECONFIG, null)
+            host.startAppWidgetConfigureActivityForResult(act, item.widgetId, 0, REQ_RECONFIG, setupOptions())
         } catch (_: Exception) {
             Toast.makeText(act, R.string.cant_open_app, Toast.LENGTH_SHORT).show()
         }

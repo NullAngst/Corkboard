@@ -41,7 +41,8 @@ object AutoBackup {
     private var lastFail = 0L
     private val run = Runnable {
         pending = false
-        app?.let { backupNow(it) }
+        // One still being written holds an older layout. Wait another turn, or this change is never backed up.
+        app?.let { if (running > 0) changed(it) else backupNow(it) }
     }
 
     private val s get() = Store.layout.settings
@@ -77,13 +78,16 @@ object AutoBackup {
         run.run()
     }
 
+    /** Whether a backup is due. A [last] in the future means the clock was wrong then, so it doesn't count. */
+    fun due(now: Long, last: Long, every: Long): Boolean = now - last !in 0 until every
+
     /** Daily, weekly or monthly: run when the home screen comes back and the last one is that old. */
     fun periodicCheck(ctx: Context) {
         if (!active() || s.autoBackupFreq == "change") return
         val now = System.currentTimeMillis()
-        if (now - s.lastAutoBackup < interval()) return
+        if (!due(now, s.lastAutoBackup, interval())) return
         // A missing folder would otherwise be retried on every single return to the home screen.
-        if (s.autoBackupError != null && now - lastFail < RETRY_MS) return
+        if (s.autoBackupError != null && !due(now, lastFail, RETRY_MS)) return
         backupNow(ctx)
     }
 

@@ -240,13 +240,14 @@ class Menus(private val act: HomeActivity) {
             setPadding(p, p / 2, p, 0)
             addView(et)
         }
-        AlertDialog.Builder(act, Themes.dialogTheme(pal))
-            .setTitle(R.string.rename)
-            .setView(box)
-            .setPositiveButton(R.string.save) { _, _ -> onDone(et.text.toString().trim().ifEmpty { null }) }
-            .setNeutralButton(R.string.reset) { _, _ -> onDone(null) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        act.ask(
+            AlertDialog.Builder(act, Themes.dialogTheme(pal))
+                .setTitle(R.string.rename)
+                .setView(box)
+                .setPositiveButton(R.string.save) { _, _ -> onDone(et.text.toString().trim().ifEmpty { null }) }
+                .setNeutralButton(R.string.reset) { _, _ -> onDone(null) }
+                .setNegativeButton(R.string.cancel, null),
+        )
     }
 
     private fun setLabel(target: String, label: String?) {

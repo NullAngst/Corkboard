@@ -27,7 +27,10 @@ class FolderPanel(private val act: HomeActivity, val folder: FolderItem) : Frame
     private val pal = act.pal
     private val d = resources.displayMetrics.density
     private val cols = min(4, Store.layout.settings.columns)
-    private val slotW = (84 * d).roundToInt()
+    private val pad = (16 * d).roundToInt()
+
+    /** Narrower than usual when four don't fit: a small phone, or a large Display size setting. */
+    private val slotW = min((84 * d).roundToInt(), (resources.displayMetrics.widthPixels - 2 * pad - (16 * d).roundToInt()) / cols)
     private val slotH = (IconRenderer.sizePx(act) + 40 * d).roundToInt()
     private val order = folder.apps.toMutableList()
     private val grid = CellGrid(act, cols, 1).apply { fixedCellHeight = slotH }
@@ -43,7 +46,6 @@ class FolderPanel(private val act: HomeActivity, val folder: FolderItem) : Frame
         card.background = pal.card(act, pal.surface, 24f)
         card.elevation = 8 * d
         card.isClickable = true
-        val pad = (16 * d).roundToInt()
         card.setPadding(pad, pad, pad, pad)
 
         title.apply {

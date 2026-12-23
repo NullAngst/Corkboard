@@ -93,6 +93,9 @@ class HomeActivity : Activity() {
     var bars = Rect()
         private set
 
+    /** Keyboard height, 0 while it's down. */
+    private var ime = 0
+
     val handler = Handler(Looper.getMainLooper())
     val d get() = resources.displayMetrics.density
 
@@ -103,6 +106,10 @@ class HomeActivity : Activity() {
     private val enter = EnterAnimation(this)
 
     private var boundRevision = -1
+    private var wasDefault = false
+
+    /** The dialog on screen, if any. Home closes it like everything else, and it goes when the activity does. */
+    private var dialog: AlertDialog? = null
     private var backCallback: Any? = null
     private val appsListener: () -> Unit = { if (dnd.active) dnd.rebindPending = true else rebind() }
     private val shortcutsListener: () -> Unit = { if (!dnd.active) rebind() }
@@ -129,6 +136,7 @@ class HomeActivity : Activity() {
         Apps.listener = appsListener
         Apps.shortcutsListener = shortcutsListener
         Dots.listener = dotsListener
+        wasDefault = isDefaultHome(this)
         Apps.reconcile()
         widgets.sweep()
         rebind()
@@ -165,7 +173,15 @@ class HomeActivity : Activity() {
         // A drawer left half-closed by an interrupted animation must never sit invisible over the home screen.
         if (!drawer.isOpen && drawer.visibility == View.VISIBLE) drawer.close(animate = false)
         applyRotation()
-        if (Store.revision != boundRevision) rebind()
+        val isDefault = isDefaultHome(this)
+        if (isDefault != wasDefault) {
+            // Android shows pinned shortcuts and a private space to the default home app only: look again.
+            wasDefault = isDefault
+            Apps.reconcile()
+            rebind()
+        } else if (Store.revision != boundRevision) {
+            rebind()
+        }
         updateBanner()
         enter.onResume()
         AutoBackup.periodicCheck(this)
@@ -183,6 +199,7 @@ class HomeActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        closeDialog()
         undo.commit()
         // Only clear what this instance set: a recreated home screen may already have put its own.
         if (Apps.listener === appsListener) Apps.listener = null
@@ -218,11 +235,8 @@ class HomeActivity : Activity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (widgets.onResult(requestCode, resultCode)) return
-        if (requestCode == REQ_ROLE) {
-            updateBanner()
-            rebind()
-        }
+        // The home app request needs nothing here: onResume follows, and sees the change.
+        widgets.onResult(requestCode, resultCode)
     }
 
     private fun edgeToEdge() {
@@ -274,7 +288,6 @@ class HomeActivity : Activity() {
     }
 
     private fun applyInsets(wi: WindowInsets) {
-        var ime = 0
         bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val i = wi.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             ime = wi.getInsets(WindowInsets.Type.ime()).bottom
@@ -287,8 +300,11 @@ class HomeActivity : Activity() {
         drawer.setInsets(bars, ime)
         drops.setInsets(bars)
         undo.setInsets(bars)
-        overlay?.let { if (it.tag == "full") it.setPadding(bars.left, bars.top, bars.right, bars.bottom) }
+        overlay?.let { if (it.tag == "full") padOverlay(it) }
     }
+
+    /** Keeps a full-screen overlay clear of the system bars, and of the keyboard (the widget picker's search). */
+    private fun padOverlay(v: View) = v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime))
 
     fun iconView(bmp: android.graphics.Bitmap?, label: String, showLabel: Boolean, home: Boolean): IconView =
         IconView(this).apply {
@@ -485,12 +501,13 @@ class HomeActivity : Activity() {
 
     private fun askUnpause() {
         val u = Apps.workUser() ?: return
-        AlertDialog.Builder(this, Themes.dialogTheme(pal))
-            .setTitle(R.string.work_paused_title)
-            .setMessage(R.string.work_paused_msg)
-            .setPositiveButton(R.string.turn_on) { _, _ -> Apps.setQuiet(u, false) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        ask(
+            AlertDialog.Builder(this, Themes.dialogTheme(pal))
+                .setTitle(R.string.work_paused_title)
+                .setMessage(R.string.work_paused_msg)
+                .setPositiveButton(R.string.turn_on) { _, _ -> Apps.setQuiet(u, false) }
+                .setNegativeButton(R.string.cancel, null),
+        )
     }
 
     private fun openDrawerFromButton() {
@@ -500,13 +517,23 @@ class HomeActivity : Activity() {
         drawer.open()
     }
 
-    // ---- Overlays: menus, picker, resize, folders ----
+    // ---- Overlays: menus, picker, resize, folders, dialogs ----
+
+    fun ask(b: AlertDialog.Builder) {
+        closeDialog()
+        dialog = b.show()
+    }
+
+    private fun closeDialog() {
+        dialog?.dismiss()
+        dialog = null
+    }
 
     fun showOverlay(v: View, full: Boolean, dim: Boolean = true) {
         closeOverlay()
         if (full) {
             v.tag = "full"
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            padOverlay(v)
         }
         if (dim && !full) v.setBackgroundColor(pal.scrim)
         overlay = v
@@ -541,6 +568,7 @@ class HomeActivity : Activity() {
     }
 
     private fun closeAll(animate: Boolean) {
+        closeDialog()
         closeOverlay()
         closeFolder()
         if (drawer.isOpen || drawer.visibility == View.VISIBLE) drawer.close(animate)

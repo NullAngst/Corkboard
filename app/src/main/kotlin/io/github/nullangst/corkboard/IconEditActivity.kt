@@ -99,6 +99,8 @@ class IconEditActivity : Activity() {
         val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         for ((id, name) in options) {
             group.addView(RadioButton(this).apply {
+                // RadioGroup only unchecks the old choice if it had an id when it was added.
+                this.id = View.generateViewId()
                 text = name
                 setTextColor(pal.text)
                 buttonTintList = pal.accentList
@@ -257,8 +259,13 @@ class IconEditActivity : Activity() {
                 ),
                 s.mono, true,
             ) {
-                s.mono = it
-                if (it == "image" && s.monoFile == null) pick(true, mono = true) else build()
+                // "Your image" counts once there is one: backing out of the picker leaves the choice as it was.
+                if (it == "image" && s.monoFile == null) {
+                    pick(true, mono = true)
+                } else {
+                    s.mono = it
+                    build()
+                }
             })
             if (s.mono == "image") {
                 add(LinearLayout(this).apply {
@@ -306,13 +313,19 @@ class IconEditActivity : Activity() {
             startActivityForResult(i, if (photo) reqPhoto else reqFile)
         } catch (_: Exception) {
             Toast.makeText(this, R.string.no_picker, Toast.LENGTH_SHORT).show()
+            build()
         }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != reqPhoto && requestCode != reqFile) return
-        val uri = data?.data ?: return
-        if (resultCode != RESULT_OK) return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            build()
+            return
+        }
+        // Read now: another pick can start while this image is still being decoded.
+        val mono = pickingMono
         // Claimed before the file exists, so a cleanup running meanwhile leaves it alone.
         val name = "custom-${System.currentTimeMillis()}.png"
         picked.add(name)
@@ -331,18 +344,19 @@ class IconEditActivity : Activity() {
             } catch (_: Exception) {
                 null
             }
-            runOnUiThread { usePicked(path) }
+            runOnUiThread { usePicked(path, mono) }
         }.start()
     }
 
-    private fun usePicked(path: String?) {
+    private fun usePicked(path: String?, mono: Boolean) {
         // Closed while the image was decoding: the next cleanup removes the unused file.
         if (isDestroyed) return
         if (path == null) {
             Toast.makeText(this, R.string.cant_read_image, Toast.LENGTH_SHORT).show()
+            build()
             return
         }
-        if (pickingMono) {
+        if (mono) {
             s.mono = "image"
             s.monoFile = path
         } else {
