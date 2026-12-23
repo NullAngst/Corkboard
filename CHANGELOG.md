@@ -1,6 +1,41 @@
-# Changes
+# Changelog
 
-2026.12.11 - Bug fixes and performance
+Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
+
+## 2026.12.23 - Bug fixes, changelog format
+
+* Fixed an icon landing off the left edge of the screen, gone until a restart, when it was dropped fast onto the middle of another icon. It now goes back to where it was, like any other drop too quick to make a folder.
+* Fixed app shortcuts not dragging out of a menu opened in the drawer. The drawer closes and you can place the shortcut, same as an app.
+* Fixed an item going back to its old page when you let go right after a page flip without moving again.
+* Fixed an item being lost if the app under it was uninstalled right before you dropped it there to make a folder.
+* Fixed Edit icon, Shape showing two choices selected after you picked a new one.
+* Fixed Edit icon, Themed look saving "Your image" with no image after you backed out of the picker, which left that app unthemed.
+* Fixed pinned shortcuts staying blank and the Private tab staying missing after making Corkboard the default home app, until it restarted.
+* Fixed Export layout saved over a longer file leaving the end of the old file in place, which other zip tools can read as a damaged or an older backup.
+* Fixed automatic backup set to "after changes" skipping a change made while another backup was still being written.
+* Fixed daily, weekly and monthly backups stopping if the last one ran while the phone's clock was set ahead.
+* Fixed Undo bringing an item back without its custom icon if an app was installed or removed while the Undo bar was up.
+* Fixed the last widgets in the picker sitting behind the keyboard while you search.
+* Fixed the last column of an open folder getting cut off on narrow screens and with a large Display size.
+* Fixed the Home button leaving the Rename and "Work apps are paused" dialogs open.
+* Fixed the Icon size slider not saving when moved with TalkBack or a keyboard.
+* Fixed pages jumping back for a moment when a widget updated in the middle of a swipe.
+* Fixed icons starting to slide aside up to 0.15 seconds late after coming back from an app.
+* Fixed a new widget landing on the wrong page if an empty page before it was cleaned up while the widget's setup screen was open.
+* Fixed a crash in Export layout and Import layout on phones with no file picker. They show a message now.
+* Changed widget setup to tell Android the setup screen may open. Android 14 can block it otherwise.
+* Changed notification dots to count once per burst of notification changes. A download's progress made Corkboard re-read every notification several times a second.
+* Changed changes.md to CHANGELOG.md in the Better Changelogs format, with the version each update shipped in.
+
+Why: a full code review. The dropped icon, the drawer shortcuts and the Shape choices are the ones you'd run into; the rest are edge cases on the same paths.
+
+## 2026.12.22 - Dependency bump
+
+* Changed the Gradle wrapper from 9.9.3 to 9.9.4, and the org.json library the unit tests use from 20260814 to 20261213. Nothing in the app changes.
+
+Why: routine Dependabot updates.
+
+## 2026.12.11 - v3.3.0 - Bug fixes and performance
 
 * Drawer: a quick fling down closes it again. The fling speed was measured in the drawer's own coordinates, and since the drawer follows the finger while closing, the finger barely moved in them, so a fling read as no fling and the drawer sprang back open unless dragged past a quarter of the screen
 * Drawer search: Enter on a hardware keyboard opens the top app once instead of twice. Android calls the search box's action on key down and again on key up; it now acts on key up only. This also stops one open counting twice toward Most used apps
@@ -13,16 +48,16 @@
 * Square legacy icon check reads only the icon's border instead of looping over every pixel
 * Widget picker: app names and profile serials are looked up once per picker instead of scanning every installed app for every widget on each keystroke
 
-Reasons for changes: requested review for bugs and optimizations. The fling and Enter fixes are user-visible bugs; the shortcut change was the largest needless cost, since it ran on a timer set by other apps; the rest trims repeated work on paths that run per icon or per keystroke.
+Why: requested review for bugs and optimizations. The fling and Enter fixes are user-visible bugs; the shortcut change was the largest needless cost, since it ran on a timer set by other apps; the rest trims repeated work on paths that run per icon or per keystroke.
 
-2026.11.27 - Drawer bug fix
+## 2026.11.27 - v3.2.0 - Drawer bug fix
 
 * The first app in the drawer opens on tap again. This covers the top-left app in the full list and the first search result. Enter already worked
 * TalkBack can reach that first app again, since it was missing from the accessibility tree too
 
-Reasons for changes: reported bug, introduced by the Most used apps change earlier today. To size each drawer cell (the Most used row is a little taller), the drawer gave every cell fresh layout params. GridView builds the first cell early to measure itself and leaves a mark in that cell's params so it gets properly attached later. Fresh params wiped the mark, so the first cell was drawn but never attached to the window, and its tap never ran. Cells now keep their params and only the height changes.
+Why: reported bug, introduced by the Most used apps change earlier today. To size each drawer cell (the Most used row is a little taller), the drawer gave every cell fresh layout params. GridView builds the first cell early to measure itself and leaves a mark in that cell's params so it gets properly attached later. Fresh params wiped the mark, so the first cell was drawn but never attached to the window, and its tap never ran. Cells now keep their params and only the height changes.
 
-2026.11.27 - Most used apps, adaptive drawer
+## 2026.11.27 - v3.1.0 - Most used apps, adaptive drawer
 
 * New Privacy switch, Most used apps, off by default. With it on, the first row of the drawer's Personal and Work tabs shows the apps you open most, most used first, with a line under the row. It is one row wide and hides while you search
 * More-opened apps win ties in search, so of two apps that both start with what you typed, the one you use more comes first
@@ -31,25 +66,25 @@ Reasons for changes: reported bug, introduced by the Most used apps change earli
 * The drawer adapts to wide screens like Pixel Launcher: tablets and landscape get more columns, each at least 120dp wide, up to 10. Phones in portrait still use the Columns setting
 * Unit tests for the fading counts, the row, the search tie-break and the column rule
 
-Reasons for changes: requested. The most used row makes common apps one tap away, and the tie-break settles cases like Insget and Instagram both matching "ins". Counting stays inside Corkboard so no usage permission is needed, and it's off by default because it is a record of what gets opened.
+Why: requested. The most used row makes common apps one tap away, and the tie-break settles cases like Insget and Instagram both matching "ins". Counting stays inside Corkboard so no usage permission is needed, and it's off by default because it is a record of what gets opened.
 
-2026.11.27 - Search order
+## 2026.11.27 - v3.0.0 - Search order
 
 * Drawer search puts the best matches first: apps whose name starts with what you typed, then apps with a later word starting with it, then apps that only contain it. Alphabetical within each group. Typing "ins" now lists Insget and Instagram before Universal Installer, and Gubbins last
 * Since Enter opens the top result, it now opens the app whose name starts with what you typed
 * Search matching moved into its own file, Search.kt, with unit tests
 
-Reasons for changes: requested. Search kept the drawer's alphabetical order, so a name that only contained the typed letters could come first and Enter would open it.
+Why: requested. Search kept the drawer's alphabetical order, so a name that only contained the typed letters could come first and Enter would open it.
 
-2026.11.26 - Widget resize fix
+## 2026.11.26 - v2.9.0 - Widget resize fix
 
 * A widget made as wide as the grid can be resized back down again. Its minimum size never counts as more than the size it was placed at, the same rule Pixel Launcher (Launcher3) follows
 * A widget's minimum resize size is ignored when it is larger than its minimum size, as Android's documentation says it should be
 * The widget size math moved into its own file, WidgetSpans.kt, with unit tests
 
-Reasons for changes: reported bug. A widget whose minimum width needs more cells on Corkboard's grid than the app expected was placed at its default size, could be grown to full width, and then couldn't be made smaller again. The handles took the touch but had nowhere smaller to go.
+Why: reported bug. A widget whose minimum width needs more cells on Corkboard's grid than the app expected was placed at its default size, could be grown to full width, and then couldn't be made smaller again. The handles took the touch but had nowhere smaller to go.
 
-2026.11.26 - Bug fixes, Material You theme
+## 2026.11.26 - v2.8.0 - Bug fixes, Material You theme
 
 * Widget resize: the handles near the left and right screen edges no longer trigger Android's back gesture under gesture navigation. Their grab areas are kept out of the edge gesture zone
 * Private space: the Settings button in the Private tab now opens Android's private space settings (Android 16+). Android was silently dropping the launch, since the launcher has to say it allows that kind of start
@@ -58,16 +93,16 @@ Reasons for changes: reported bug. A widget whose minimum width needs more cells
 * TalkBack can no longer reach home screen icons hidden behind the open drawer, a folder or a menu
 * README: notes on private space auto-lock, which Android itself handles
 
-Reasons for changes: reported bugs (resize near the screen edges, the Settings button doing nothing) and a requested theme. The TalkBack issue turned up while testing on the emulator.
+Why: reported bugs (resize near the screen edges, the Settings button doing nothing) and a requested theme. The TalkBack issue turned up while testing on the emulator.
 
-2026.11.26 - UX tweak
+## 2026.11.26 - v2.7.0 - UX tweak
 
 * The coming-home animation is a little quicker: each icon rises in 240 ms instead of 300, and rows follow each other 18 ms apart instead of 22. With a full grid the motion ends about a fifth sooner. The wait for Android's own close transition is unchanged
 * The timings are named constants at the top of EnterAnimation.kt, so they're easy to adjust
 
-Reasons for changes: the animation felt slightly slow after pressing Home.
+Why: the animation felt slightly slow after pressing Home.
 
-2026.11.25 - Privacy page, notification dots, private space, undo, letter strip, code split into feature files
+## 2026.11.25 - v2.6.0 - Privacy page, notification dots, private space, undo, letter strip, code split into feature files
 
 * New Settings, Privacy page: a switch for each feature that needs extra access, all off until turned on, each saying why it's off. Below them, every permission the installed app asks Android for, read from the app itself
 * Notification dots, off by default. They need Android's Notification access, which can read every notification; Corkboard reads only which app each one is from, keeps that in memory, and never stores it. The listener ships disabled, so Android can't connect to it until the switch is on. Dot color: from the app icon, or the theme accent
@@ -83,25 +118,31 @@ Reasons for changes: the animation felt slightly slow after pressing Home.
 * New PRIVACY.md: what is stored where, what each privacy switch reads, and every permission
 * New strings in English, Spanish and German
 
-Reasons for changes: requested features, with privacy-respecting defaults: nothing that needs extra access is on until it's chosen. Splitting the code by feature makes each part small enough to read and audit on its own. The tests and the library check keep the two things most likely to break quietly (layout repair, no extra libraries) from regressing.
+Why: requested features, with privacy-respecting defaults: nothing that needs extra access is on until it's chosen. Splitting the code by feature makes each part small enough to read and audit on its own. The tests and the library check keep the two things most likely to break quietly (layout repair, no extra libraries) from regressing.
 
-2026.11.25 - Long-press fixes
+## 2026.11.25 - v2.5.0 - Long-press fixes
 
 * Long-pressing an app, folder, shortcut or widget opens its menu right away, while the finger is still down, like Pixel Launcher. Let go to use the menu, or keep moving: the menu closes and the drag carries on. Before, the menu only appeared after letting go
 * Same in the drawer and in open folders
 * Fixed: the Rename box looked empty in light mode; its text was white on the light dialog
 
-Reasons for changes: the menu waiting for release felt broken next to Pixel Launcher. The Rename bug turned up while checking it on an Android 15 emulator.
+Why: the menu waiting for release felt broken next to Pixel Launcher. The Rename bug turned up while checking it on an Android 15 emulator.
 
-2026.11.25 - New app icon
+## 2026.11.25 - v2.4.0 - New app icon
 
 * New launcher icon: a heavy round C in cream with a copper pin as its full stop, on ink (#15191C). It replaces the tilted verdigris pushpin
 * The themed icon (Android 13+) is the same C and dot as one silhouette
 * Still three plain vector drawables (background, foreground, monochrome), so the APK size doesn't change
 
-Reasons for changes: the old icon's shading, patina speckle and mid teal background read as AI-made. This one was picked from five flat designs shown in four deep palettes.
+Why: the old icon's shading, patina speckle and mid teal background read as AI-made. This one was picked from five flat designs shown in four deep palettes.
 
-2026.11.25 - Bug fixes and security hardening
+## 2026.11.25 - v2.3.0 - Dependency bump
+
+* Changed the Android Gradle Plugin from 9.5.2 to 9.5.3, and the gradle/actions GitHub Action from 5 to 6
+
+Why: routine Dependabot updates. This release had no entry until 2026.12.23.
+
+## 2026.11.25 - v2.2.0 - Bug fixes and security hardening
 
 * Fixed: a widget dragged to a new spot turned invisible there until the launcher restarted
 * Fixed: a long-press on a widget could fire twice, buzzing twice and opening the widget's menu over the drag
@@ -128,17 +169,17 @@ Reasons for changes: the old icon's shading, patina speckle and mid teal backgro
 * Security: CI checks gradle-wrapper.jar against Gradle's published checksums, and the checkout no longer leaves the GitHub token on disk while the build runs
 * Spanish and German strings for everything new
 
-Reasons for changes: a full code review and security pass. Checked on an Android 15 emulator with a deliberately broken layout, a 10000 x 10000 icon image, oversized and hostile backup zips, a corrupt layout file, and test apps that request a pinned shortcut and provide a widget.
+Why: a full code review and security pass. Checked on an Android 15 emulator with a deliberately broken layout, a 10000 x 10000 icon image, oversized and hostile backup zips, a corrupt layout file, and test apps that request a pinned shortcut and provide a widget.
 
-2026.11.25 - UX polish
+## 2026.11.25 - v2.1.0 - UX polish
 
 * Coming back to the home screen from an app, the dock, icons and widgets now rise, grow and fade in, dock first and then the grid from the bottom row up, instead of appearing all at once
 * The entry waits for Android's own close transition (up to 220 ms) so it plays on screen rather than under the closing app
 * Skipped after unlocking, with a folder, menu or the drawer open, and when Android's "Remove animations" is on; Android's animation scale applies
 
-Reasons for changes: returning home looked abrupt next to the unlock and recents transitions. Timing checked on an Android 15 emulator against the system's transition-finished callback.
+Why: returning home looked abrupt next to the unlock and recents transitions. Timing checked on an Android 15 emulator against the system's transition-finished callback.
 
-2026.11.25 - Icon and UX fixes
+## 2026.11.25 - Icon and UX fixes
 
 * Fixed: old rounded-square icons (My Boy, My OldBoy, Note Pad) were shrunk onto a white circle; Auto now crops their transparent corners and fills the shape
 * Fixed: Auto's background sampling only applies to icons on a solid plate, so open logos no longer vanish into their own edge color
@@ -153,9 +194,9 @@ Reasons for changes: returning home looked abrupt next to the unlock and recents
 * VIBRATE permission added for haptics
 * Spanish and German strings for everything new
 
-Reasons for changes: bug reports and requests from real-device use, checked on an Android 15 emulator over adb, including the vibrator's own log of what played.
+Why: bug reports and requests from real-device use, checked on an Android 15 emulator over adb, including the vibrator's own log of what played.
 
-2026.11.24 - UX additions
+## 2026.11.24 - v2.0.0 - UX additions
 
 * Haptics through Android's built-in effects: master switch plus a switch per moment (drawer, lift, folder, place, reorder, page flip, Remove and Uninstall)
 * Home screen stays in the natural orientation; "Allow home screen rotation" setting
@@ -164,9 +205,9 @@ Reasons for changes: bug reports and requests from real-device use, checked on a
 * Restoring a backup keeps this phone's automatic backup settings
 * Spanish and German strings for everything new
 
-Reasons for changes: requested additions to make rearranging and backups feel like Pixel Launcher without new permissions or dependencies.
+Why: requested additions to make rearranging and backups feel like Pixel Launcher without new permissions or dependencies.
 
-2026.11.24 - Bug fixes
+## 2026.11.24 - v1.5.0 - Bug fixes
 
 * Fixed: no gestures worked on an empty home screen (no drawer, no long-press menu, no page swipes). The gesture code read Android's built-in View.getOverlay(), which is never empty, instead of the launcher's own menu overlay, so it always thought a menu was open
 * Fixed: a quick swipe up could close the drawer instead of opening it when the first frame of the drawer was slow to draw; the drawer now uses the lift-off point and opens on any upward swipe past a fifth of the screen or any upward fling
@@ -177,9 +218,9 @@ Reasons for changes: requested additions to make rearranging and backups feel li
 * Popup menus no longer clip their last row
 * README screenshots of the home screen, drawer and an open folder
 
-Reasons for changes: the first real-device install showed a dead home screen. Reproduced and verified on an Android 15 emulator driven over adb.
+Why: the first real-device install showed a dead home screen. Reproduced and verified on an Android 15 emulator driven over adb.
 
-2026.11.24 - Feature update
+## 2026.11.24 - v1.0.0 - Feature update
 
 * Themed icons on Android 13+: each app's monochrome layer tinted with the wallpaper colors, toggle in settings, off by default
 * Themed icons fall back to the normal icon when an app has no monochrome layer, the layer draws nothing, a custom image is set, or Android throws; launcher theme colors stand in if the wallpaper colors can't be read
@@ -187,9 +228,9 @@ Reasons for changes: the first real-device install showed a dead home screen. Re
 * Every UI string moved into resources
 * Spanish and German translations (machine-drafted, not yet checked by a native speaker)
 
-Reasons for changes: the v1 size and line targets were for the first release only. Themed icons match Pixel Launcher without trusting third-party icon packs, the cache cuts cold start work, and translations open it up to Spanish and German speakers.
+Why: the v1 size and line targets were for the first release only. Themed icons match Pixel Launcher without trusting third-party icon packs, the cache cuts cold start work, and translations open it up to Spanish and German speakers.
 
-2026.11.24 - Initial release
+## 2026.11.24 - Initial release
 
 * Home screen grid with multiple pages, free placement, page dots and a dock
 * Pixel-style drag and drop: items in the way slide aside, red cells when there is no room, drag to the edge to change page
@@ -207,4 +248,4 @@ Reasons for changes: the v1 size and line targets were for the first release onl
 * Verdigris pin adaptive icon with a monochrome layer
 * GitHub Actions: debug build and lint on pushes and PRs, signed release with SLSA provenance on workflow_dispatch from a tag
 
-Reasons for changes: first build, everything in the Corkboard build spec in one go.
+Why: first build, everything in the Corkboard build spec in one go.
