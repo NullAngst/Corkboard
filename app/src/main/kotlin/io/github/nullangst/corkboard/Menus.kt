@@ -33,6 +33,8 @@ class Menus(private val act: HomeActivity) {
         if (entries.isEmpty()) return
         // A new menu means a new action: an earlier removal is final now.
         act.undo.commit()
+        // The menu uses the whole screen, so a keyboard left up from the drawer's search would cover it.
+        act.drawer.hideKeyboard()
         val pal = act.pal
         val card = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL

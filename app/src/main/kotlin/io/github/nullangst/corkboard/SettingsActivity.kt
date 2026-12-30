@@ -506,7 +506,7 @@ class SettingsActivity : Activity() {
         Apps.reload()
         // Apps installed here but not in the backup are not "new"; don't scatter them on the home screen.
         restored.seen.addAll(Apps.apps.keys.map { it.toString() })
-        Apps.reconcile()
+        Apps.reconcile(hold = false)
         IconRenderer.clear()
         DiskIcons.clearAll(app)
         Store.save()

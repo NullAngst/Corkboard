@@ -377,10 +377,15 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         }
     }
 
+    /** Puts the keyboard away. What was typed in the search stays. */
+    fun hideKeyboard() {
+        act.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+    }
+
     fun close(animate: Boolean = true) {
         isOpen = false
         lightBars(false)
-        act.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+        hideKeyboard()
         search.clearFocus()
         if (animate && visibility == VISIBLE) {
             animate().translationY(height.toFloat()).setDuration(200).withEndAction { if (!isOpen) visibility = GONE }.start()

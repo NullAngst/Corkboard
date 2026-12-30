@@ -394,7 +394,7 @@ object IconRenderer {
         val s = override ?: Store.layout.icons["item:${f.id}"]
         val pal = Themes.palette(ctx)
         // Each app's own look and version are in the key, so editing an app's icon updates the preview.
-        val apps = f.apps.take(4).joinToString { "$it/${Apps.apps[it]?.version}/${Store.layout.icons["app:$it"]?.look()}" }
+        val apps = f.apps.take(4).joinToString { "$it/${Apps.find(it)?.version}/${Store.layout.icons["app:$it"]?.look()}" }
         val k = "f|${f.id}|$apps|${s?.look()}|$size|${shapeKey()}|${pal.panel}|${themedKey(themedColors(ctx))}"
         if (override == null) cache.get(k)?.let { return it }
         val bmp = render(ctx, null, s, size, null) { c, sz ->

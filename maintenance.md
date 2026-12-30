@@ -52,10 +52,14 @@ Themed icons read each app's monochrome layer (`AdaptiveIconDrawable.getMonochro
 3. Install over the current version. It must install as an update; if Android refuses, the signing key changed. Stop and find the original keystore.
 4. Use it as your home screen for a day. Check:
    - Install and uninstall an app: it appears on the home screen and drawer, then disappears from both.
+   - Update an app that sits in the dock: its icon must still be there afterwards.
+   - With an app in the dock, run `adb shell pm disable-user --user 0 PACKAGE`, then `adb shell pm enable PACKAGE` within two minutes: the icon keeps its spot. Leave it disabled for longer than that and the icon goes. The wait is `MISSING_HOLD_MS` in `MissingApps.kt`.
+   - If you have an app that offers a choice of its own icon, put it in the dock and change the icon in the app: it keeps its spot and shows the new icon.
    - Drag an app onto another app, hold, drop: a folder forms. Drag one back out.
    - Drag an app onto an occupied cell: neighbors slide aside.
    - Toss an app quickly onto the middle of another one: it goes back to its spot. It must never vanish.
    - Long-press an app in the drawer, then hold one of its app shortcuts and drag it: the drawer closes and the shortcut can be placed.
+   - Tap the drawer's search so the keyboard is up, then long-press an app: the keyboard goes away and the whole menu can be reached.
    - Search the drawer for the first few letters of an app: apps whose name starts with them come first, and Enter opens the top one.
    - Tap the top-left app in the drawer, with and without a search typed: it opens. The drawer's adapter must only change a cell's height, never hand it new layout params, or that first cell stops taking taps (see CHANGELOG.md, v3.2.0).
    - Rotate to landscape (with Allow home screen rotation on) or use a tablet: the drawer has more columns than on a phone in portrait.

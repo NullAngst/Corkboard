@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.os.UserHandle
 import android.os.UserManager
 import java.text.Collator
@@ -48,6 +49,11 @@ object Apps {
      * seen and hidden sets, auto-add, backups) ever sees them. Empty unless the Privacy switch is on.
      */
     val privateApps = LinkedHashMap<AppKey, AppInfo>()
+
+    /** Apps on the home screen that Android stopped listing, kept until [missing] says they are gone. */
+    private val held = HashMap<AppKey, AppInfo>()
+    private val missing = MissingApps()
+    private val recheck = Runnable { if (reconcile()) listener?.invoke() }
 
     /** The private profile's serial, if there is one, whether or not the switch is on. */
     var privateSerial: Long? = null
@@ -83,8 +89,8 @@ object Apps {
 
     fun workUser(): UserHandle? = la.profiles.firstOrNull { it != Process.myUserHandle() && !PrivateSpace.isPrivateProfile(it) }
 
-    /** An app in any profile Corkboard shows, private space included. */
-    fun find(key: AppKey): AppInfo? = apps[key] ?: privateApps[key]
+    /** An app in any profile Corkboard shows, private space included, or one missing for the moment. */
+    fun find(key: AppKey): AppInfo? = apps[key] ?: privateApps[key] ?: held[key]
 
     /** A profile whose apps Corkboard shows. A private space with its switch off is not one. */
     fun visible(user: UserHandle): Boolean {
@@ -163,12 +169,18 @@ object Apps {
 
     /**
      * Compares installed apps against the seen set. New apps go to the drawer, and onto the home
-     * screen if auto-add is on. Apps that are gone are removed everywhere.
+     * screen if auto-add is on. Apps that are gone are removed everywhere. An app that switched to
+     * another launcher entry keeps its spot, and one that is only missing is given time to come back
+     * (MissingApps.kt), unless [hold] is off: after an import, missing means not on this phone.
      */
-    fun reconcile(): Boolean {
+    fun reconcile(hold: Boolean = true): Boolean {
+        val known = HashMap(held).apply { putAll(apps) }
         val trusted = reload()
         val l = Store.layout
         var changed = false
+        val now = SystemClock.uptimeMillis()
+        held.clear()
+        missing.beginLook()
 
         // Anything referenced that is no longer installed.
         val referenced = HashSet<String>()
@@ -192,6 +204,22 @@ object Apps {
                 continue
             }
             if (apps.containsKey(key) || !userTrusted(key.user, trusted)) continue
+            val heir = successor(
+                apps.keys.filter { it.pkg == key.pkg && it.user == key.user },
+                placed = l.isPlaced(key),
+                isKnown = { "$it" in l.seen },
+                isTaken = { "$it" in l.hidden || l.isPlaced(it) },
+            )
+            if (heir != null) {
+                l.replaceApp(key, heir)
+                l.seen.add("$heir")
+                changed = true
+                continue
+            }
+            if (hold && user(key.user) != null && !missing.isGone(s, key.pkg, key.user, now)) {
+                known[key]?.let { held[key] = it }
+                continue
+            }
             l.seen.remove(s)
             l.hidden.remove(s)
             l.icons.remove("app:$s")
@@ -215,7 +243,8 @@ object Apps {
         for (list in l.containers()) {
             val dead = list.filter {
                 when (it) {
-                    is ShortcutItem -> userTrusted(it.user, trusted) && !packageInstalled(it.pkg, it.user)
+                    is ShortcutItem -> userTrusted(it.user, trusted) && !packageInstalled(it.pkg, it.user) &&
+                        (!hold || user(it.user) == null || missing.isGone("item:${it.id}", it.pkg, it.user, now))
                     is WidgetItem -> userTrusted(it.user, trusted) && if (it.widgetId >= 0) {
                         awm.getAppWidgetInfo(it.widgetId) == null
                     } else {
@@ -245,21 +274,29 @@ object Apps {
             changed = true
         }
 
-        // New apps.
+        // New apps. A second entry of an app that already has an icon out goes to the drawer only: it is
+        // often the first half of an app switching its icon, and the icon that's out moves over to it.
+        val out = HashSet<Pair<String, Long>>()
+        for (it in l.allItems()) {
+            if (it is AppItem) out.add(it.key.pkg to it.key.user)
+            if (it is FolderItem) it.apps.forEach { k -> out.add(k.pkg to k.user) }
+        }
         for (key in apps.keys) {
             val s = key.toString()
             if (s in l.seen) continue
             l.seen.add(s)
             changed = true
-            if (l.settings.autoAdd && s !in l.hidden) l.placeFirstFree(AppItem(l.newId(), key))
+            if (l.settings.autoAdd && s !in l.hidden && (key.pkg to key.user) !in out) l.placeFirstFree(AppItem(l.newId(), key))
         }
 
         if (changed) {
             Store.save()
             Store.cleanIcons()
         }
+        main.removeCallbacks(recheck)
+        missing.endLook(now)?.let { main.postDelayed(recheck, it) }
         // Most used counts for apps that are gone. Profiles that didn't load fully keep theirs.
-        Usage.forget { k -> AppKey.parse(k)?.let { apps.containsKey(it) || !userTrusted(it.user, trusted) } ?: false }
+        Usage.forget { k -> AppKey.parse(k)?.let { apps.containsKey(it) || held.containsKey(it) || !userTrusted(it.user, trusted) } ?: false }
         return changed
     }
 
@@ -289,9 +326,22 @@ object Apps {
     }
 
     private val callback = object : LauncherApps.Callback() {
-        override fun onPackageRemoved(packageName: String, user: UserHandle) = changed(packageName)
-        override fun onPackageAdded(packageName: String, user: UserHandle) = changed(packageName)
-        override fun onPackageChanged(packageName: String, user: UserHandle) = changed(packageName)
+        /** A real uninstall. An update never comes through here, only through onPackageChanged. */
+        override fun onPackageRemoved(packageName: String, user: UserHandle) {
+            missing.onUninstalled(packageName, serial(user))
+            changed(packageName)
+        }
+
+        override fun onPackageAdded(packageName: String, user: UserHandle) {
+            missing.onInstalled(packageName, serial(user))
+            changed(packageName)
+        }
+
+        override fun onPackageChanged(packageName: String, user: UserHandle) {
+            missing.onInstalled(packageName, serial(user))
+            changed(packageName)
+        }
+
         override fun onPackagesAvailable(packageNames: Array<out String>, user: UserHandle, replacing: Boolean) {
             packageNames.forEach { IconRenderer.clearPackage(it) }
             changed(null)
