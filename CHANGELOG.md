@@ -2,7 +2,17 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
-## 2026.12.23 - Bug fixes, changelog format
+## 2026.12.30 - v3.5.0 - Keyboard covering menus, vanishing icons - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.5.0)
+
+* Fixed the keyboard covering the long-press menu in the drawer. Opening any menu puts the keyboard away now, and what you typed in the search stays.
+* Fixed an app's icon being deleted from the dock, home screen or a folder when the app was missing from Android's app list for only a moment. Unless Android reports an uninstall, an app has to stay missing for two minutes before its icon goes. Pinned shortcuts work the same way.
+* Fixed an app losing its spot when it changes its own icon. Apps do that by switching to another launcher entry, which looked like one app leaving and a new one arriving. The new entry now takes over the spot, folder, custom icon, name and hidden state.
+* Changed what happens when an app that already has an icon out adds a second launcher entry. It goes to the drawer only, instead of also landing on the home screen.
+* Changed disabling an app in Android's settings to take up to two minutes to clear its icon. Uninstalling still clears it right away.
+
+Why: two reports from a user. The keyboard one was on video. The other was a dock icon that kept vanishing on a Samsung phone, which I couldn't reproduce, so these are the two ways I found in the code for an icon to go without anyone removing it.
+
+## 2026.12.23 - v3.4.0 - Bug fixes, changelog format - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.4.0)
 
 * Fixed an icon landing off the left edge of the screen, gone until a restart, when it was dropped fast onto the middle of another icon. It now goes back to where it was, like any other drop too quick to make a folder.
 * Fixed app shortcuts not dragging out of a menu opened in the drawer. The drawer closes and you can place the shortcut, same as an app.

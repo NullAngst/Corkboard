@@ -98,7 +98,7 @@ class FolderPanel(private val act: HomeActivity, val folder: FolderItem) : Frame
         for (k in folder.apps) if (k !in order) order.add(k)
         grid.rows = ceil(order.size / cols.toFloat()).toInt().coerceAtLeast(1)
         order.forEachIndexed { i, key ->
-            val app = Apps.apps[key] ?: return@forEachIndexed
+            val app = Apps.find(key) ?: return@forEachIndexed
             val v = act.iconView(IconRenderer.app(act, key), app.label, true, home = false)
             v.greyed = Apps.isQuiet(key.user)
             v.tag = key

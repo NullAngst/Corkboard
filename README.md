@@ -23,7 +23,7 @@ Home screen, app drawer and an open folder, on an Android 15 emulator with the d
 - Dock: one row under the pages, same on every page.
 - App drawer: swipe up. Alphabetical in your language's order, search on top that ignores accents, Personal and Work tabs, and a letter strip down the side to jump through the list. Search puts apps whose name starts with what you typed first, then apps with a later word starting with it, then the rest; Enter opens the top one. On tablets and in landscape the drawer gets more columns, each at least 120dp wide, instead of stretched ones; phones in portrait use the Columns setting.
 - Most used apps, off by default: the first row of the drawer's Personal and Work tabs shows the apps you open most, and they win ties in search.
-- New apps land on the home screen (toggle, on by default). Uninstalled apps disappear everywhere.
+- New apps land on the home screen (toggle, on by default). Uninstalled apps disappear everywhere. An app that changes its own icon keeps its spot.
 - Long-press and drag to rearrange. Items in the way slide aside, Pixel-style. Drag to the screen edge to change page.
 - Folders: hold an app over another app for half a second. Rename, reorder, drag out.
 - Widgets from installed apps, placed and resized on the grid, with Widget settings for widgets that support it. Corkboard ships no widgets of its own.
@@ -172,7 +172,7 @@ Local builds without a tag get version 0.0.0.
 
 The version numbers in the build are the Android Gradle Plugin in `build.gradle.kts`, the Gradle wrapper in `gradle/wrapper/gradle-wrapper.properties`, and the two test libraries in `app/build.gradle.kts`. AGP 9 compiles Kotlin itself, so there is no separate Kotlin plugin version. Dependabot opens pull requests for all of them, and for the GitHub Actions versions, so nobody edits them by hand.
 
-Unit tests run on the JVM with `bash ./gradlew testDebugUnitTest`. They cover the parts with no screen: the reorder solver, layout repair, and reading layout files and backups, hostile ones included. JUnit and org.json are test-only and never reach the APK.
+Unit tests run on the JVM with `bash ./gradlew testDebugUnitTest`. They cover the parts with no screen: the reorder solver, layout repair, when a missing app counts as gone, and reading layout files and backups, hostile ones included. JUnit and org.json are test-only and never reach the APK.
 
 ### Code map
 
@@ -195,6 +195,7 @@ Each file holds one thing, named for it, so any feature can be read on its own.
 | `Widgets.kt` | Widget host, picker, setup, settings and resize. |
 | `Shortcuts.kt` | App shortcuts, pinned shortcuts and the "Add to home screen" confirmation. |
 | `AppRepository.kt` | Installed apps per profile, and keeping the layout in step with installs and removals. |
+| `MissingApps.kt` | When a missing app's icon may go, and which entry takes over when an app switches its icon. |
 | `LayoutStore.kt` | The layout model, `layout.json`, backup export and import. |
 | `IconRenderer.kt` | Icon shapes, themed icons, the icon cache. |
 | `Dots.kt` | Notification dots and the notification listener. |

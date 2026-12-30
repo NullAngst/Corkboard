@@ -320,7 +320,7 @@ class HomeActivity : Activity() {
         val labels = s.labels && src != Src.DOCK
         val v = when (item) {
             is AppItem -> {
-                val app = Apps.apps[item.key]
+                val app = Apps.find(item.key)
                 iconView(IconRenderer.app(this, item.key), app?.label ?: "", labels, true).apply {
                     greyed = Apps.isQuiet(item.key.user)
                     setOnClickListener { launchApp(this, item.key) }

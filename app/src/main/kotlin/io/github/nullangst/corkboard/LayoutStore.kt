@@ -53,7 +53,11 @@ sealed class Item(id: Long) {
     var h = 1
 }
 
-class AppItem(id: Long, val key: AppKey) : Item(id)
+class AppItem(id: Long, key: AppKey) : Item(id) {
+    /** Only changed when the app switches to another launcher entry: see [Layout.replaceApp]. */
+    var key = key
+        internal set
+}
 class FolderItem(id: Long, var name: String, val apps: MutableList<AppKey>) : Item(id)
 class ShortcutItem(id: Long, val pkg: String, val shortcutId: String, val user: Long, var label: String) : Item(id)
 
@@ -209,6 +213,28 @@ class Layout {
             for (f in list.filterIsInstance<FolderItem>()) f.apps.remove(key)
         }
         fixFolders()
+    }
+
+    /** True if the app is on the home screen, in the dock or in a folder. */
+    fun isPlaced(key: AppKey) = allItems().any { (it is AppItem && it.key == key) || (it is FolderItem && key in it.apps) }
+
+    /** Hands everything about [old] to [new], in place: its spots, folders, icon settings and hidden state. */
+    fun replaceApp(old: AppKey, new: AppKey) {
+        for (it in allItems()) {
+            if (it is AppItem && it.key == old) it.key = new
+            if (it is FolderItem) {
+                val i = it.apps.indexOf(old)
+                when {
+                    i < 0 -> {}
+                    new in it.apps -> it.apps.removeAt(i)
+                    else -> it.apps[i] = new
+                }
+            }
+        }
+        fixFolders()
+        if (seen.remove("$old")) seen.add("$new")
+        if (hidden.remove("$old")) hidden.add("$new")
+        icons.remove("app:$old")?.let { icons.putIfAbsent("app:$new", it) }
     }
 
     /** A folder left with one app turns back into that app. A folder left with none is deleted. */
