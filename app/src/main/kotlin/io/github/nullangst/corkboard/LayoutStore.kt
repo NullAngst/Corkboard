@@ -136,7 +136,31 @@ class Settings {
 
     /** "icon" takes the dot color from the app's icon, "accent" uses the theme accent. */
     var dotColor = "icon"
+
+    /**
+     * Takes over what belongs to a phone and not to a backup: the backup folder (its permission
+     * doesn't travel in a zip), the swipe-down check (per Android build) and the privacy switches.
+     * [PHONE_ONLY] leaves the same ones out of every backup.
+     */
+    fun keepPhoneOnly(here: Settings) {
+        autoBackupOn = here.autoBackupOn
+        autoBackupUri = here.autoBackupUri
+        autoBackupFreq = here.autoBackupFreq
+        autoBackupKeep = here.autoBackupKeep
+        lastAutoBackup = here.lastAutoBackup
+        autoBackupError = here.autoBackupError
+        shadeBroken = here.shadeBroken
+        dots = here.dots
+        privateSpace = here.privateSpace
+        mostUsed = here.mostUsed
+    }
 }
+
+/** The settings [Settings.keepPhoneOnly] never takes from a backup, so backups don't carry them either. */
+private val PHONE_ONLY = listOf(
+    "autoBackupOn", "autoBackupUri", "autoBackupFreq", "autoBackupKeep", "lastAutoBackup", "autoBackupError",
+    "shadeBroken", "dots", "privateSpace", "mostUsed",
+)
 
 class Layout {
     val settings = Settings()
@@ -290,8 +314,8 @@ class Layout {
 
     /**
      * Makes a freshly read layout safe to use: unique ids with room to count up, folders without
-     * repeats, and every item inside the grid without overlaps. A layout saved by Corkboard itself
-     * comes through unchanged.
+     * repeats, every item inside the grid without overlaps, and a way to open the drawer. A layout
+     * saved by Corkboard itself comes through unchanged.
      */
     fun sanitize(storedNextId: Long) {
         val used = HashSet<Long>()
@@ -308,6 +332,11 @@ class Layout {
         }
         fixFolders()
         refit()
+        // The swipe is off while the button is on, so without its button the drawer couldn't be opened.
+        if (settings.drawerButton) setDrawerButton(true)
+        // Looks of items that are gone would keep their image files around for good.
+        val live = allItems().mapTo(HashSet()) { "item:${it.id}" }
+        icons.keys.removeAll { it.startsWith("item:") && it !in live }
     }
 
     /** Puts the drawer button in the dock (middle slot if free) or on the home screen, or removes it. */
@@ -662,16 +691,32 @@ object Store {
 
     // ---- Backup ----
 
-    /** The layout as backup bytes. Call on the main thread; the zip itself can be written anywhere. */
-    fun backupJson(): ByteArray = toJson(layout).toString(1).toByteArray(Charsets.UTF_8)
+    /** What goes in a backup zip: the layout, and the names of the custom icon files it uses. */
+    class Backup(val json: ByteArray, val icons: Set<String>)
+
+    /** The layout as a backup. Call on the main thread; the zip itself can be written anywhere. */
+    fun backup(): Backup = Backup(backupJson(layout), usedIcons())
+
+    /**
+     * layout.json for a backup, which can end up on other devices or in other hands. It leaves out
+     * what an import never uses and only says things about this phone: [PHONE_ONLY], and the "seen"
+     * list, which names every installed app. An import marks the apps on its own phone as seen.
+     */
+    internal fun backupJson(l: Layout): ByteArray {
+        val o = toJson(l)
+        o.remove("seen")
+        o.optJSONObject("settings")?.let { s -> PHONE_ONLY.forEach { s.remove(it) } }
+        return o.toString(1).toByteArray(Charsets.UTF_8)
+    }
 
     /** Writes the backup zip. Safe off the main thread: an icon deleted meanwhile is just left out. */
-    fun exportZip(out: OutputStream, json: ByteArray = backupJson()) {
+    fun exportZip(out: OutputStream, b: Backup) {
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry("layout.json"))
-            zip.write(json)
+            zip.write(b.json)
             zip.closeEntry()
-            for (f in iconsDir.listFiles().orEmpty()) {
+            for (name in b.icons) {
+                val f = iconFile(name) ?: continue
                 val data = try {
                     f.readBytes()
                 } catch (_: IOException) {
@@ -704,30 +749,7 @@ object Store {
             mkdirs()
         }
         try {
-            var json: ByteArray? = null
-            var total = 0L
-            var entries = 0
-            ZipInputStream(input).use { zip ->
-                while (true) {
-                    val e = zip.nextEntry ?: break
-                    if (++entries > MAX_ENTRIES) throw IOException("Too many files in backup")
-                    val name = e.name
-                    when {
-                        name == "layout.json" -> json = readCapped(zip, MAX_JSON)
-                        name.startsWith("icons/") -> {
-                            val safe = iconName(name.removePrefix("icons/")) ?: continue
-                            val data = readCapped(zip, MAX_IMAGE)
-                            total += data.size
-                            if (total > MAX_TOTAL) throw IOException("Backup too large")
-                            File(stage, safe).writeBytes(data)
-                        }
-                    }
-                }
-            }
-            val bytes = json ?: throw IllegalArgumentException("Not a Corkboard backup")
-            val l = fromJson(JSONObject(String(bytes, Charsets.UTF_8)))
-            for (it in l.allItems()) if (it is WidgetItem) it.widgetId = -1
-            return Imported(l, stage)
+            return Imported(readBackup(input, stage), stage)
         } catch (t: Throwable) {
             stage.deleteRecursively()
             // Deeply nested JSON throws StackOverflowError: report it as a bad file, not a crash.
@@ -735,18 +757,56 @@ object Store {
         }
     }
 
+    /** Unpacks a backup's icons into [stage] and returns its layout. Throws on anything that isn't a backup. */
+    internal fun readBackup(input: InputStream, stage: File): Layout {
+        var json: ByteArray? = null
+        var total = 0L
+        var entries = 0
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                if (++entries > MAX_ENTRIES) throw IOException("Too many files in backup")
+                val name = e.name
+                val icon = if (name.startsWith("icons/")) iconName(name.removePrefix("icons/")) else null
+                when {
+                    name == "layout.json" -> json = readCapped(zip, MAX_JSON)
+                    icon != null -> {
+                        val data = readCapped(zip, MAX_IMAGE)
+                        total += data.size
+                        File(stage, icon).writeBytes(data)
+                    }
+                    // Not ours. Zip has to unpack a file to get past it, so it counts toward the total
+                    // like the rest: a tiny zip can unpack to hundreds of gigabytes.
+                    else -> total += skipCapped(zip, MAX_TOTAL)
+                }
+                if (total > MAX_TOTAL) throw IOException("Backup too large")
+            }
+        }
+        val bytes = json ?: throw IllegalArgumentException("Not a Corkboard backup")
+        val l = fromJson(JSONObject(String(bytes, Charsets.UTF_8)))
+        for (it in l.allItems()) if (it is WidgetItem) it.widgetId = -1
+        return l
+    }
+
     private fun readCapped(input: InputStream, cap: Long): ByteArray {
         val out = ByteArrayOutputStream()
+        copyCapped(input, cap) { buf, n -> out.write(buf, 0, n) }
+        return out.toByteArray()
+    }
+
+    /** Reads past one file in a zip without keeping it. Returns its size. */
+    private fun skipCapped(input: InputStream, cap: Long): Long = copyCapped(input, cap) { _, _ -> }
+
+    private fun copyCapped(input: InputStream, cap: Long, to: (ByteArray, Int) -> Unit): Long {
         val buf = ByteArray(16 * 1024)
         var n = 0L
         while (true) {
             val r = input.read(buf)
-            if (r < 0) break
+            if (r < 0) return n
             n += r
             if (n > cap) throw IOException("Backup entry too large")
-            out.write(buf, 0, r)
+            to(buf, r)
         }
-        return out.toByteArray()
     }
 
     /** Moves an import's icons into place. Main thread, right before [replace] with its layout. */

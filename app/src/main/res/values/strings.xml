@@ -92,6 +92,7 @@
     <string name="widget_generic">widget</string>
     <string name="widget_app_missing">That widget\'s app is not installed</string>
     <string name="no_widgets">No installed app provides a widget.</string>
+    <string name="search_none">Nothing matches that search</string>
     <string name="work_suffix">%1$s (Work)</string>
     <string name="widget_size">%1$s\n%2$d × %3$d</string>
     <string name="cant_resize_widget">This widget can\'t be resized</string>

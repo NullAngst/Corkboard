@@ -24,7 +24,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.AbsListView
 import android.widget.BaseAdapter
-import android.widget.EditText
 import android.widget.GridView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -56,7 +55,7 @@ fun drawerColumns(widthDp: Int, setting: Int): Int =
 @SuppressLint("ViewConstructor")
 class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
     private val d = resources.displayMetrics.density
-    private val search = EditText(act)
+    private val search = PrivateEditText(act)
     private val tabs = LinearLayout(act)
     private val tabPersonal = TextView(act)
     private val tabWork = TextView(act)
@@ -65,8 +64,11 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
     private val privBar = LinearLayout(act)
     private val privLock = TextView(act)
     private val privSettings = TextView(act)
-    private val lockedNote = TextView(act)
+
+    /** Where the apps would be: the private space is locked, or nothing matches the search. */
+    private val note = TextView(act)
     private val body = android.widget.FrameLayout(act)
+
     /** The app grid. Draws a thin line under the most-used row while that row is on screen. */
     private val grid = object : GridView(act) {
         override fun dispatchDraw(canvas: Canvas) {
@@ -82,6 +84,9 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
     private val bubble = TextView(act)
     private val scroller = LetterScroller(act, bubble) { grid.setSelection(it + topCells) }
     private var tab = Apps.Tab.PERSONAL
+
+    /** The tab's apps, sorted. Read on [refresh], so typing in the search doesn't sort them all again per letter. */
+    private var tabApps: List<AppInfo> = emptyList()
 
     /** The tab's apps, or search results, in order. */
     private var items: List<AppInfo> = emptyList()
@@ -120,6 +125,7 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
             v.bitmap = IconRenderer.app(act, app.key)
             v.label = app.label
             v.greyed = Apps.isQuiet(app.key.user)
+            hideFromServices(v, tab == Apps.Tab.PRIVATE)
             Dots.attach(v, listOf(Dots.keyOf(app.key)), act.pal)
             v.setOnClickListener { act.launchApp(v, app.key) }
             v.setOnLongClickListener {
@@ -138,10 +144,11 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         search.apply {
             hint = context.getString(R.string.search_apps)
             isSingleLine = true
-            imeOptions = EditorInfo.IME_ACTION_GO
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
             setOnEditorActionListener { _, _, event ->
                 // A hardware Enter key calls this on key down and again on key up: open once, on up.
-                if (event == null || event.action == KeyEvent.ACTION_UP) {
+                // With nothing typed there is no match to open, only whatever app sorts first.
+                if ((event == null || event.action == KeyEvent.ACTION_UP) && text.isNotBlank()) {
                     cells.firstOrNull { it != null }?.let { act.launchApp(this, it.key) }
                 }
                 true
@@ -149,7 +156,11 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) = filter()
+                override fun afterTextChanged(s: Editable?) {
+                    filter()
+                    // Best match on top, also when the list was scrolled down before typing.
+                    scrollToTop()
+                }
             })
         }
         addView(search, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * d).roundToInt()).apply {
@@ -204,11 +215,10 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         grid.selector = android.graphics.drawable.ColorDrawable(0)
         body.addView(grid, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
-        lockedNote.gravity = Gravity.CENTER
-        lockedNote.textSize = 15f
-        lockedNote.text = context.getString(R.string.private_locked)
-        lockedNote.visibility = GONE
-        body.addView(lockedNote, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        note.gravity = Gravity.CENTER
+        note.textSize = 15f
+        note.visibility = GONE
+        body.addView(note, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val strip = (24 * d).roundToInt()
         scroller.setPadding(0, (8 * d).roundToInt(), 0, (8 * d).roundToInt())
@@ -247,6 +257,7 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         bottomPad = maxOf(bars.bottom, ime) + (8 * d).roundToInt()
         grid.setPadding(grid.paddingLeft, 0, grid.paddingRight, bottomPad)
         scroller.setPadding(0, scroller.paddingTop, 0, bottomPad)
+        note.setPadding(0, 0, 0, bottomPad)
     }
 
     private var bottomPad = 0
@@ -266,14 +277,22 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         scroller.activeColor = pal.accent
         bubble.setTextColor(pal.onAccent)
         bubble.background = pal.card(act, pal.accent, 32f)
-        lockedNote.setTextColor(pal.textDim)
+        note.setTextColor(pal.textDim)
         refresh()
     }
 
     private fun setTab(t: Apps.Tab) {
         tab = t
-        grid.setSelection(0)
         refresh()
+        scrollToTop()
+    }
+
+    /**
+     * Back to the first row. GridView keeps its place when its list changes, and a setSelection made
+     * around that is ignored. Setting the adapter again makes it start over.
+     */
+    private fun scrollToTop() {
+        if (grid.canScrollVertically(-1)) grid.adapter = adapter
     }
 
     fun refresh() {
@@ -287,6 +306,7 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         tabWork.visibility = if (hasWork) VISIBLE else GONE
         tabPrivate.visibility = if (hasPrivate) VISIBLE else GONE
         for ((t, v) in listOf(Apps.Tab.PERSONAL to tabPersonal, Apps.Tab.WORK to tabWork, Apps.Tab.PRIVATE to tabPrivate)) {
+            v.isSelected = tab == t // for TalkBack
             v.setTextColor(if (tab == t) pal.accent else pal.textDim)
             v.background = if (tab == t) pal.card(act, pal.surface, 20f) else null
         }
@@ -301,28 +321,31 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
         privLock.setTextColor(pal.accent)
         privSettings.setTextColor(pal.accent)
         privSettings.visibility = if (PrivateSpace.canOpenSettings) VISIBLE else GONE
-        lockedNote.visibility = if (locked) VISIBLE else GONE
+        hideFromScreenSharing(this, priv && !locked)
+        tabApps = if (locked) emptyList() else Apps.drawerApps(tab)
         filter()
     }
 
     private fun filter() {
         val q = search.text.toString().trim()
-        val locked = tab == Apps.Tab.PRIVATE && PrivateSpace.locked()
-        val all = if (locked) emptyList() else Apps.drawerApps(tab)
         // Best matches first (Search.kt), since Enter launches the first one.
-        items = Search.filter(all, q, scoreOf = { Usage.score(it.key) }) { it.label }
+        items = Search.filter(tabApps, q, scoreOf = { Usage.score(it.key) }) { it.label }
         // Most used apps (Usage.kt) get the first row, when on, not searching, and not in private space.
         val n = columns()
-        val top = if (q.isEmpty() && tab != Apps.Tab.PRIVATE) Usage.top(all, n) else emptyList()
+        val top = if (q.isEmpty() && tab != Apps.Tab.PRIVATE) Usage.top(tabApps, n) else emptyList()
         topCells = if (top.isEmpty()) 0 else n
         cells = if (top.isEmpty()) items else top + List(n - top.size) { null } + items
         adapter.notifyDataSetChanged()
+        val locked = tab == Apps.Tab.PRIVATE && PrivateSpace.locked()
+        note.text = context.getString(if (locked) R.string.private_locked else R.string.search_none)
+        note.visibility = if (locked || (q.isNotEmpty() && items.isEmpty())) VISIBLE else GONE
         // The letter strip is for browsing the whole list, so it steps aside while searching.
         scroller.setItems(items) { letterOf(it.label) }
         val showStrip = q.isEmpty() && scroller.useful
         scroller.visibility = if (showStrip) VISIBLE else GONE
         val strip = if (showStrip) (24 * d).roundToInt() else 0
-        grid.setPadding(0, 0, strip, bottomPad)
+        // Relative: right to left puts the strip on the left.
+        grid.setPaddingRelative(0, 0, strip, bottomPad)
     }
 
     /** The letter an app sorts under: its first letter without accents, or # for anything else. */
@@ -338,7 +361,7 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
             search.setText("")
             tab = Apps.Tab.PERSONAL
             refresh()
-            grid.setSelection(0)
+            scrollToTop()
         }
         visibility = VISIBLE
         translationY = height.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.heightPixels.toFloat()
@@ -411,7 +434,8 @@ class AppDrawer(private val act: HomeActivity) : LinearLayout(act) {
                 downY = ev.rawY
                 closing = false
                 // Dragging down the letter strip scrolls, it never closes the drawer.
-                onStrip = scroller.isShown && ev.x >= width - paddingRight - scroller.width
+                val x = ev.x - body.left
+                onStrip = scroller.isShown && x >= scroller.left && x < scroller.right
                 vt?.recycle()
                 vt = android.view.VelocityTracker.obtain()
             }

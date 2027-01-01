@@ -181,8 +181,19 @@ object IconRenderer {
 
     private fun appSource(ctx: Context, app: AppInfo): Drawable? = try {
         app.info.getIcon(max(ctx.resources.displayMetrics.densityDpi, DisplayMetrics.DENSITY_XXXHIGH))
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+        // Out of memory included, for an icon of thousands of pixels.
         null
+    }
+
+    /**
+     * [render] for a picture out of another app. One that can't be drawn gets Android's default icon:
+     * the home screen draws every icon at start, so a crash here would come back on every start.
+     */
+    fun renderForeign(ctx: Context, source: Drawable?, s: IconSettings?, size: Int, user: UserHandle?): Bitmap = try {
+        render(ctx, source, s, size, user)
+    } catch (_: Throwable) {
+        render(ctx, ctx.packageManager.defaultActivityIcon, null, size, user)
     }
 
     fun app(ctx: Context, key: AppKey, size: Int = sizePx(ctx), override: IconSettings? = null): Bitmap? {
@@ -200,8 +211,9 @@ object IconRenderer {
             }
         }
         val src = appSource(ctx, app)
-        val bmp = themed(ctx, src, s, size, app.user, themed) ?: render(ctx, src, s, size, app.user)
-        // An icon Android wouldn't hand over comes out blank: not kept, so the next look tries again.
+        val bmp = themed(ctx, src, s, size, app.user, themed)
+            ?: renderForeign(ctx, src ?: ctx.packageManager.defaultActivityIcon, s, size, app.user)
+        // An icon Android wouldn't hand over shows the default one: not kept, so the next look tries again.
         if (override == null && src != null) {
             cache.put(k, bmp)
             if (disk) DiskIcons.put(ctx, k, key.pkg, bmp)
@@ -384,7 +396,7 @@ object IconRenderer {
         val k = "s|${item.pkg}|${item.shortcutId}|${item.user}|${s?.look()}|$size|${shapeKey()}"
         if (override == null) cache.get(k)?.let { return it }
         val src = Shortcuts.icon(ctx, item)
-        val bmp = render(ctx, src, s, size, Apps.user(item.user))
+        val bmp = renderForeign(ctx, src, s, size, Apps.user(item.user))
         // No picture while Corkboard isn't the default home app: a blank kept here outlived becoming it.
         if (override == null && src != null) cache.put(k, bmp)
         return bmp

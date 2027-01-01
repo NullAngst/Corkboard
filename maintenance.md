@@ -1,121 +1,135 @@
 # Maintenance
 
-Do this pass every couple of months, or right after a new Android release lands on your phone. It takes about an hour plus a day of normal use.
+How to check Corkboard every couple of months, or right after a new Android version lands on your phone. It takes about an hour, plus a day of normal use.
 
-## 1. Merge Dependabot pull requests
+Last checked: not yet
 
-Dependabot watches the Android Gradle Plugin version in `build.gradle.kts`, the two test libraries (JUnit and org.json) in `app/build.gradle.kts`, the Gradle wrapper, and the GitHub Actions versions in `.github/workflows/build.yml`.
+## What can go stale
 
-1. Open the repo's Pull requests tab.
-2. For each Dependabot PR, wait for the **build** check to go green, then merge it.
-3. If an AGP bump fails, read the AGP release notes for that version (developer.android.com/build/releases/gradle-plugin). Major AGP versions sometimes change the DSL. Fix `app/build.gradle.kts`, push to the PR branch, merge once green.
-4. If an Actions major version bump fails, check that action's release notes for renamed inputs.
-5. The test libraries never reach the APK, so a bump there can only break the unit tests. If one does, read that library's release notes, fix the test, merge once green.
+* The build tools: the Android Gradle Plugin in `build.gradle.kts`, the Gradle wrapper, the Actions versions in `.github/workflows/build.yml`, and the two test libraries in `app/build.gradle.kts`. Dependabot opens a pull request for each. Left alone, the build stops working one day.
+* `compileSdk` and `targetSdk` in `app/build.gradle.kts`. Behind the newest Android, new versions treat Corkboard as an old app.
+* Swipe down for notifications, in `Shade.kt`. It calls a hidden API, `StatusBarManager.expandNotificationsPanel()`, and Google can block it in any release. Corkboard notices when the call fails, but not when the call works and the shade stays shut.
+* Themed icons, in `IconRenderer.kt`. They read each app's monochrome layer and the wallpaper colors (`system_accent1_100`, `system_neutral1_800`, `system_neutral2_700`). When one of those changes, icons stop being tinted and nothing crashes.
+* Notification dots, in `Dots.kt`. They depend on how Android grants Notification access.
+* Private space, in `PrivateSpace.kt`. Android has changed what launchers get to see of it in every version so far. If this breaks badly, private apps could show where they shouldn't.
+* What other apps can see of Corkboard, in `ScreenPrivacy.kt`. A new Android version can add another way in.
+* The coming-home animation, in `EnterAnimation.kt`. Its timing depends on Android's own transition.
+* The Spanish and German texts. They were machine translated and nobody has checked them yet.
 
-## 1.5. Unit tests and the library check
+## Every couple of months
 
-The build check runs `testDebugUnitTest` and `.github/scripts/check_runtime_deps.sh` on every pull request.
+### On GitHub
 
-1. If a test fails after a change you meant to make, fix the test in the same pull request, and say why in `CHANGELOG.md`. If it fails after a change you didn't expect to touch that code, the change broke something: fix the code.
-2. If the library check fails, something added a library to the release APK. Corkboard ships Android's framework and the Kotlin standard library only. Find what pulled it in with `bash ./gradlew :app:dependencies --configuration releaseRuntimeClasspath` and remove it. Only add it to the `allowed` line in the script if it is truly needed, and say why in `CHANGELOG.md`.
-3. The tests live in `app/src/test/kotlin`. Add one when a bug turns up in the solver, layout repair or reading `layout.json`, so it can't come back.
+1. Open the Pull requests tab and merge every Dependabot pull request whose **build** check is green. None should be left open.
+2. Look up the newest stable API level at developer.android.com/about/versions. It should match `compileSdk` and `targetSdk`. If it's higher, do "When a new Android version is out" below.
 
-## 2. Bump targetSdk and compileSdk for the newest Android
+### Getting a build on the phone
 
-1. Check the newest stable API level at developer.android.com/about/versions.
-2. Check the AGP release notes say the current AGP supports that API level. If not, wait for the AGP bump first.
-3. In `app/build.gradle.kts`, set `compileSdk` and `targetSdk` to the new level.
-4. Read that Android version's "Behavior changes: apps targeting Android N" page. Things that have bitten launchers before: edge-to-edge enforcement, predictive back, broadcast receiver export flags, package visibility, background activity starts.
-5. Push to a branch, open a PR, make sure the check job is green, merge.
+3. Export a backup in Launcher settings, Export layout. It says "Layout exported".
+4. Make a release (see "Making a release" in `README.md`) and install it over the current version. It installs as an update. The debug APK from the check job has another signature, so it only goes on a phone without Corkboard.
+5. Import the backup from step 3. It says "Layout restored", and the home screen looks the same apart from widgets, which ask to be set up again.
+6. Use it as your home screen for a day, and go through the rest meanwhile.
 
-## 3. Swipe-down check (launcher-specific)
+### Home screen
 
-Swipe down for notifications calls a hidden API, `StatusBarManager.expandNotificationsPanel()`, through reflection. It fails safe, but there is one failure the launcher cannot see: the call succeeds and the shade stays shut.
+7. Install an app, then uninstall it. It shows up on the home screen and in the drawer, then goes from both.
+8. Update an app that sits in the dock. Its icon is still there afterwards.
+9. Run `adb shell pm disable-user --user 0 PACKAGE` for an app in the dock, then `adb shell pm enable PACKAGE` within two minutes. The icon keeps its spot. Disabled for longer than that, it goes.
+10. Put an app that offers a choice of its own icon in the dock, and change the icon in the app. It keeps its spot and shows the new icon.
+11. Hold an app over another one and drop it, then drag one back out. A folder forms, then turns back into an app.
+12. Drop an app on a taken cell. The neighbors slide aside.
+13. Toss an app fast onto the middle of another one. It goes back to its spot and never vanishes.
+14. Drag an app to Remove, and another one to Uninstall. The first leaves the home screen. The second opens Android's own dialog, and its icon stays until the app is gone.
+15. Remove an icon and a widget, and tap Undo each time. Both come back in place, the widget without a new setup. Without Undo, the bar goes after five seconds.
+16. Long-press between two icons, then on an icon. The home menu opens, then the icon's menu with its app shortcuts on top.
+17. Swipe between pages, and put a second finger down and lift the first one halfway. The page doesn't jump.
+18. Open an app and press Home. The dock and icons rise and fade in, bottom rows first, and end exactly in place. With Remove animations on in Android's accessibility settings, they're just there.
+19. Swipe down in the middle of the screen. The notification shade opens, and "Swipe down for notifications" isn't greyed out in Launcher settings.
+20. Turn the phone sideways. The home screen stays upright, and follows only with "Allow home screen rotation" on.
 
-1. On the newest Android release, and the current beta if the phone runs one, swipe down mid-screen on the home screen. The shade should open.
-2. Open Launcher settings and confirm "Swipe down for notifications" is not greyed out as unsupported.
-3. Read the new Android version's behavior changes and its non-SDK interface restrictions list for anything touching `StatusBarManager`.
-4. If it broke, see how other open-source launchers such as Lawnchair handle it now and port the fix. If nobody has one, set `swipeDown` to off by default in `Settings` in `LayoutStore.kt` and note it in `CHANGELOG.md`.
+### Drawer
 
-## 3.5. Themed icons check
+21. Scroll down, then type the first letters of an app. The list jumps to the top and apps whose name starts with those letters come first. Enter opens the top one, and does nothing with an empty box.
+22. Tap the top-left app, with and without a search typed. It opens both times.
+23. Long-press an app while the keyboard is up. The keyboard goes away and the whole menu can be reached.
+24. Hold one of its app shortcuts and drag it. The drawer closes and the shortcut can be placed.
+25. Open the drawer in landscape or on a tablet. It has more columns than in portrait.
 
-Themed icons read each app's monochrome layer (`AdaptiveIconDrawable.getMonochrome()`) and the wallpaper colors (`android.R.color.system_accent1_100`, `system_neutral1_800`, `system_neutral2_700`). Both are public framework API, and every failure falls back to the normal icon, so a break shows up as icons quietly not theming rather than a crash.
+### Widgets and shortcuts
 
-1. With Themed icons on, check a few apps known to ship monochrome icons (Google apps, most Pixel apps). They should be tinted.
-2. Change the wallpaper. Icons should re-tint after the home screen comes back.
-3. Read the new Android version's notes for changes to themed icons. Pixel Launcher has started forcing a themed look onto apps with no monochrome layer; if that becomes a framework API, consider using it.
+26. Open Widgets. The list is there at once, the pictures follow, and the rows don't move while they load.
+27. Add a widget, resize it to the full width and back down, and remove it. With gesture navigation, the handles by the screen edges resize and don't trigger Android's back gesture.
+28. In Chrome, open a page and pick Add to home screen. Corkboard's own dialog names Chrome. Cancel adds nothing, Add places the icon.
 
-## 4. Test a build on the phone
+### Icons and look
 
-1. Make a release (see "Making a release" in README.md), or install the debug APK from the check job.
-2. Export a layout backup first, from Launcher settings.
-3. Install over the current version. It must install as an update; if Android refuses, the signing key changed. Stop and find the original keystore.
-4. Use it as your home screen for a day. Check:
-   - Install and uninstall an app: it appears on the home screen and drawer, then disappears from both.
-   - Update an app that sits in the dock: its icon must still be there afterwards.
-   - With an app in the dock, run `adb shell pm disable-user --user 0 PACKAGE`, then `adb shell pm enable PACKAGE` within two minutes: the icon keeps its spot. Leave it disabled for longer than that and the icon goes. The wait is `MISSING_HOLD_MS` in `MissingApps.kt`.
-   - If you have an app that offers a choice of its own icon, put it in the dock and change the icon in the app: it keeps its spot and shows the new icon.
-   - Drag an app onto another app, hold, drop: a folder forms. Drag one back out.
-   - Drag an app onto an occupied cell: neighbors slide aside.
-   - Toss an app quickly onto the middle of another one: it goes back to its spot. It must never vanish.
-   - Long-press an app in the drawer, then hold one of its app shortcuts and drag it: the drawer closes and the shortcut can be placed.
-   - Tap the drawer's search so the keyboard is up, then long-press an app: the keyboard goes away and the whole menu can be reached.
-   - Search the drawer for the first few letters of an app: apps whose name starts with them come first, and Enter opens the top one.
-   - Tap the top-left app in the drawer, with and without a search typed: it opens. The drawer's adapter must only change a cell's height, never hand it new layout params, or that first cell stops taking taps (see CHANGELOG.md, v3.2.0).
-   - Rotate to landscape (with Allow home screen rotation on) or use a tablet: the drawer has more columns than on a phone in portrait.
-   - Add a widget, resize it, remove it. With gesture navigation on, put a widget against the left edge, open Resize, and drag its left handle: the widget resizes and Android's back gesture doesn't fire. Same for the right edge. Then make a widget as wide as the grid and resize it back down: it must shrink at least to the size it was placed at.
-   - "Add to home screen" from Chrome: a pinned shortcut lands on the home screen.
-   - Long-press an app: its app shortcuts show at the top of the menu.
-   - If you have a work profile: Work tab, pause and resume work apps, greyed icons while paused.
-   - Edit icon on an old square icon: Auto fills the shape. Pick another Shape: only the new one stays selected.
-   - Reboot the phone and time the first home screen draw. Then set Icon cache size to Off, reboot, and compare. If the cache isn't making a difference, find out why before the next release.
-   - Switch the phone's language to Spanish and German and skim Launcher settings and the long-press menus for text that overflows or reads wrong.
-   - Change theme and icon shape from settings.
-   - Import the backup you exported in step 2.
+29. Edit icon on an old square icon. Auto fills the shape, and picking another Shape leaves only that one selected.
+30. Turn on Themed icons and scroll the drawer. Google's apps are tinted, and generated icons read as a logo. Change the wallpaper, and they re-tint when you come back.
+31. Change the theme and the icon shape. Everything follows at once.
+32. Reboot and time the first home screen, then again with Icon cache size set to Off. The cache makes a difference you can see.
+33. Switch the phone to Spanish, then German, and skim the settings and menus. No text is cut off.
 
-## 4.2. Haptics, rotation, drag-to-remove, automatic backup
+### Work profile, if you have one
 
-1. Haptics: with Vibration feedback on, check each moment buzzes. Over USB, `adb shell dumpsys vibrator_manager` lists recent vibrations; Corkboard's should show as `finished`, not `cancelled_superseded`. Check each moment buzzes (open the drawer, lift an icon, make a folder, place an icon, push icons aside, flip a page while dragging, hover Remove). Turn one switch off and confirm only that moment goes quiet. Read the new Android version's notes for changes to `HapticFeedbackConstants`.
-2. Rotation: turn the phone sideways on the home screen; it should stay upright. Turn on Allow home screen rotation and check it follows.
-3. Drag an app to Remove and to Uninstall. Remove takes it off the home screen; Uninstall opens the system dialog and the icon returns until the app is gone.
-4. Automatic backup: open the backup folder and confirm the newest `corkboard-auto-*.zip` is recent and that no more than the chosen number are there. Tap Back up now once. If the status shows an error, pick the folder again.
+34. Pause and resume work apps in the Work tab. The icons go grey and back.
 
-## 4.2.5. Coming home animation
+### Haptics and automatic backup
 
-Open any app, then press Home. The dock and icons should rise and fade in, bottom rows first, after the app's close animation, and end exactly in place. Lock the screen with an app open, unlock, and check the icons are simply there (the entry is skipped when the screen was off). Turn on Remove animations in Accessibility and check it is skipped. If a new Android version makes the icons sit hidden too long before moving, lower `ENTER_WAIT_MS` in `EnterAnimation.kt`; it is the longest they wait for `onEnterAnimationComplete`. The speed of the motion itself is `ENTER_DURATION_MS` and the two row delays next to it.
+35. Open the drawer, lift an icon, make a folder, place an icon, push icons aside, flip a page while dragging and hover over Remove. Each one buzzes, and `adb shell dumpsys vibrator_manager` lists them as `finished`. Turn one switch off, and only that one goes still.
+36. Open the backup folder. The newest `corkboard-auto-*.zip` is recent, and there are no more than you chose to keep. Back up now adds one.
 
-## 4.3. Themed and generated icons
+### Privacy
 
-With Themed icons and "Theme apps without a monochrome icon" on, scroll the drawer and look for generated icons that came out as a solid blob or an inverted plate. The generator lives in `generateMono` in `IconRenderer.kt`; the contrast curve (0.3 to 0.7) and the white backdrop for old icons are the two knobs. Compare against Pixel Launcher on the same apps if one is at hand.
+37. Read the permission list in Launcher settings, Privacy. Every entry has a plain description.
+38. Turn on Notification dots and allow access. A dot shows on an app with a notification and goes when you clear it, in both dot colors.
+39. Turn dots off. They go at once, and Corkboard is no longer on Android's Notification access screen.
+40. Turn on Most used apps, open one app three times and another once. The drawer's first row shows them in that order.
+41. Turn it off and run `adb shell run-as io.github.nullangst.corkboard ls files` on a debug build. There is no `usage.json`.
+42. With Private space off, open the drawer. There is no Private tab, and none of its apps are under Personal or Work.
+43. Turn it on, and use Unlock, Lock and, on Android 16 or newer, Settings in the Private tab. Each does what it says. If the private space is set to hide while locked, the tab hides too.
+44. Long-press a private app. There is no Edit icon, Rename, Hide or Add to home screen.
+45. Set the private space to lock every time the phone locks, unlock it, then lock and unlock the phone. The Private tab says it's locked.
+46. Record the screen and open the Private tab, unlocked. The recording is blank there.
+47. Unzip the backup from step 3 and open `layout.json`. There is no `seen`, `autoBackupUri`, `shadeBroken` or `privateSpace` in it, and no key ending in the private profile's number (`adb shell dumpsys user` lists it).
+48. Tap the drawer's search box with Gboard. It shows its incognito icon, since Corkboard asks keyboards not to learn.
 
-## 4.5. Translations
+When you're through, change the "Last checked" date at the top.
 
-When a string is added or changed in `values/strings.xml`, add or change it in `values-es/strings.xml` and `values-de/strings.xml` too. Lint fails the build otherwise. If a native speaker sends corrections, apply them and note it in `CHANGELOG.md`.
+## When a new Android version is out
 
-## 4.6. Security checks
+1. Check in the Android Gradle Plugin's release notes that the version in `build.gradle.kts` supports the new API level. If it doesn't yet, wait for Dependabot's bump.
+2. Set `compileSdk` and `targetSdk` in `app/build.gradle.kts` to the new level.
+3. Read that version's "Behavior changes: apps targeting Android N" page. These have hit launchers before: edge-to-edge, predictive back, broadcast receiver export flags, package visibility and background activity starts.
+4. Look there for anything that touches these: `StatusBarManager`, `HapticFeedbackConstants`, themed icons, `LauncherApps.PinItemRequest`, `AppWidgetHost`, the storage access framework, `NotificationListenerService`, `Ranking.canShowBadge`, `LauncherApps.getLauncherUserInfo`, `LauncherUserInfo.getUserConfig`, `ACCESS_HIDDEN_PROFILES`, `setPendingIntentBackgroundActivityStartMode`, autofill, content capture and `setContentSensitivity`.
+5. Open a pull request and wait for the check. It should go green.
+6. Go through the phone checks above on the new version.
 
-1. The build check runs `gradle/actions/wrapper-validation` before anything else. If it fails right after a Dependabot Gradle wrapper bump, rerun the job once, since the action fetches new checksums from gradle.org. If it still fails, DON'T MERGE: `gradle-wrapper.jar` is not a real Gradle release.
-2. In Chrome, open any page, then menu, Add to home screen, Add. Corkboard's own "Add to home screen?" dialog should appear naming Chrome. Cancel adds nothing; Add places the icon.
-3. Export a layout, then import it again. It should restore with a "Layout restored" message. The backup limits (4 MB layout file, 4 MB per image, 64 MB in total, 4096 files) are constants near the bottom of `Store` in `LayoutStore.kt`. Raise them only if a real backup ever hits them.
-4. Private space (on the phone, if it has one; see 4.7 for the full check): with Settings, Privacy, Private space off, the drawer has no Private tab and none of its apps are in Personal or Work.
-5. Read the new Android version's behavior changes for anything touching `LauncherApps.PinItemRequest`, `AppWidgetHost` or the storage access framework.
+## If something is wrong
 
-## 4.7. Privacy features
+* A Dependabot bump of the Android Gradle Plugin fails: read its release notes at developer.android.com/build/releases/gradle-plugin, fix `app/build.gradle.kts` on the pull request's branch, and merge once it's green. Major versions sometimes change the build file's syntax.
+* A bump of an Action fails: look for renamed inputs in that action's release notes.
+* A bump of a test library fails: fix the test. Those libraries never reach the APK.
+* The wrapper check fails right after a Gradle bump: rerun the job once, since it fetches new checksums from gradle.org. If it still fails, DON'T MERGE. `gradle-wrapper.jar` is not a real Gradle release.
+* The library check fails: something added a library to the release APK. Find it with `bash ./gradlew :app:dependencies --configuration releaseRuntimeClasspath` and remove it. Add it to `allowed` in `.github/scripts/check_runtime_deps.sh` only if it's truly needed, and say why in `CHANGELOG.md`.
+* Android refuses to install the new version over the old one: the signing key changed. Stop, and find the original keystore.
+* The keystore is lost: no future APK can install over the current one. Export a backup, uninstall Corkboard, make a new keystore (see "Signing" in `README.md`), replace the four repo secrets, release, install, and import the backup.
+* An icon goes too soon or too late after an app disappears: the wait is `MISSING_HOLD_MS` in `MissingApps.kt`.
+* The top-left app in the drawer stops opening: something handed a drawer cell new layout params. The adapter may only change a cell's height. See v3.2.0 in `CHANGELOG.md`.
+* The shade doesn't open: see how other open-source launchers such as Lawnchair do it now, and port the fix. If nobody has one, set `swipeDown` to off by default in `Settings` in `LayoutStore.kt`.
+* Icons stay hidden too long after Home: lower `ENTER_WAIT_MS` in `EnterAnimation.kt`. The speed is `ENTER_DURATION_MS` and the two row delays next to it.
+* Generated themed icons come out as blobs or inverted plates: adjust `generateMono` in `IconRenderer.kt`. The contrast curve (0.3 to 0.7) and the white backdrop for old icons are the two knobs. Compare with Pixel Launcher if you can.
+* Pixel Launcher themes an app that Corkboard can't: if Android made that look a public API, use it in `IconRenderer.kt`.
+* Haptics show up as `cancelled_superseded` in `dumpsys`: another effect cut them off. Make sure the view's own long-press buzz is off, like in `IconView.kt`.
+* Automatic backup shows an error: pick the folder again.
+* A real backup is refused: it hit a limit near the bottom of `LayoutStore.kt` (4 MB for the layout, 4 MB per image, 64 MB unpacked in total, 4096 files). Raise the one it hit.
+* A permission shows as "Not described in Corkboard yet": a new one got into the manifest. Find out why. If it belongs, describe it in `describe()` in `PrivacyActivity.kt` and in the tables in `README.md` and `PRIVACY.md`.
+* The private space's Settings button does nothing: check the new version's notes for `ActivityOptions.setPendingIntentBackgroundActivityStartMode`.
+* A private app shows anywhere but the Private tab: turn the Private space switch off and fix `PrivateSpace.kt` before the next release.
 
-1. Settings, Privacy, the permission list: it is read from the installed app, so it can't lie. Check every entry has a plain description. An entry showing a raw permission name with "Not described in Corkboard yet" means a new permission got into the manifest. Find out why; if it belongs, add a description in `describe()` in `PrivacyActivity.kt` and in the tables in README.md and PRIVACY.md.
-2. Notification dots, off: Android's Notification access screen (Settings, Apps, Special app access) should not list Corkboard at all, since the listener is disabled. Turn dots on, allow access, and check a dot shows on an app with a notification and goes when the notification is cleared. Try both dot colors. Turn dots off: the dots go at once, and Corkboard drops off the Notification access screen again.
-3. Read the new Android version's notes for changes to `NotificationListenerService`, `Ranking.canShowBadge`, or how Notification access is granted.
-4. Private space (Android 15+): turn the switch on, open the drawer, use the Private tab's Lock and Unlock. Long-press a private app: no Edit icon, Rename, Hide or Add to home screen. Export a backup and check `layout.json` in it has no keys ending in the private profile's number (`adb shell dumpsys user` lists it). On Android 16+, set the private space to hide while locked and check the tab hides when locked, and tap the tab's Settings button: Android's private space settings should open. If nothing opens, check the new version's notes for changes to `ActivityOptions.setPendingIntentBackgroundActivityStartMode`.
-5. Read the new Android version's notes for changes to `LauncherApps.getLauncherUserInfo`, `LauncherUserInfo.getUserConfig`, `ACCESS_HIDDEN_PROFILES` and the private space settings intent.
-5.5. Lock private space automatically (Android's own setting, in private space settings) set to Every time device locks: unlock the private space, lock and unlock the phone, open the Private tab. It should show locked. Android does the locking; Corkboard only shows it.
-5.6. Most used apps: with the switch off, open a few apps and check `adb shell run-as io.github.nullangst.corkboard ls files` shows no `usage.json`. Turn it on, open an app three times and another once: the drawer's first row shows them in that order, with a line under it. Reset most used empties the row; switching off deletes the file.
-6. Undo: remove an icon, tap Undo, it's back in place. Remove a widget, tap Undo, the same widget is back (not a new setup). Remove one and wait: after five seconds the bar goes and the change is final.
-7. Long-press between two icons: the home menu opens. Long-press an icon: its menu opens.
+## When you change something
 
-## 5. Write it down
-
-Add an entry to `CHANGELOG.md` for anything you changed, in the [Better Changelogs](https://github.com/NullAngst/Better_Changelogs) format, even if it is only dependency bumps.
-
-## If the keystore is ever lost
-
-No future APK can install over the current one. Export a layout backup from the installed version, uninstall it, make a new keystore (see "Signing" in README.md), replace the four repo secrets, release, install, and import the backup.
+1. Open a pull request. The check builds the app and runs lint, the unit tests and the library check. All of it should be green.
+2. If a test fails after a change you meant to make, fix the test in the same pull request and say why in `CHANGELOG.md`. If you didn't expect to touch that code, the change broke something: fix the code.
+3. Add a test in `app/src/test/kotlin` for every bug in the solver, layout repair, or reading layouts and backups, so it can't come back.
+4. Add or change a text in all three files: `values`, `values-es` and `values-de`. Lint fails the build otherwise.
+5. Add an entry to `CHANGELOG.md`, even if it's only a dependency bump.

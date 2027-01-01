@@ -39,7 +39,10 @@ object Usage {
     private var app: Context? = null
 
     fun init(ctx: Context) {
-        if (app == null) app = ctx.applicationContext
+        if (app != null) return
+        app = ctx.applicationContext
+        // Off means gone, also when the switch came back off some other way, like a damaged layout file.
+        if (!on()) clear()
     }
 
     fun on(): Boolean = Store.layout.settings.mostUsed

@@ -93,6 +93,25 @@ class LayoutJsonTest {
         assertSane(l)
     }
 
+    /** The swipe is off while the button is on: a file with the setting but no button would lock the drawer. */
+    @Test
+    fun drawerButtonComesBackWhenItsMissing() {
+        val l = Store.fromJson(JSONObject("""{"settings": {"drawerButton": true}}"""))
+        assertEquals(1, l.allItems().filterIsInstance<DrawerButtonItem>().count())
+        assertSane(l)
+    }
+
+    @Test
+    fun looksOfItemsThatAreGoneAreDropped() {
+        val json = JSONObject(
+            """
+            {"pages": [[{"type": "shortcut", "id": 4, "x": 0, "y": 0, "package": "a", "shortcutId": "b", "label": "c"}]],
+             "icons": {"item:4": {"scale": 90}, "item:9": {"source": "custom", "file": "icons/old.png"}, "app:a/b#0": {"label": "x"}}}
+            """.trimIndent(),
+        )
+        assertEquals(setOf("item:4", "app:a/b#0"), Store.fromJson(json).icons.keys)
+    }
+
     @Test
     fun savedLayoutReadsBackUnchanged() {
         val l = Layout()

@@ -29,6 +29,7 @@ class PrivacyActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        keepScreenPrivate(this)
         Store.init(this)
         Apps.init(this)
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

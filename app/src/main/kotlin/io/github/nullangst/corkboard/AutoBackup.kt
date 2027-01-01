@@ -100,10 +100,10 @@ object AutoBackup {
         if (done == null && running > 0) return
         running++
         val appCtx = ctx.applicationContext
-        val json = Store.backupJson()
+        val backup = Store.backup()
         io.execute {
             val error = try {
-                write(appCtx, Uri.parse(uri), json)
+                write(appCtx, Uri.parse(uri), backup)
                 null
             } catch (t: Throwable) {
                 t.message ?: t.javaClass.simpleName
@@ -122,7 +122,7 @@ object AutoBackup {
     private fun hasAccess(ctx: Context, tree: Uri): Boolean =
         ctx.contentResolver.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
 
-    private fun write(ctx: Context, tree: Uri, json: ByteArray) {
+    private fun write(ctx: Context, tree: Uri, backup: Store.Backup) {
         if (!hasAccess(ctx, tree)) throw IOException(ctx.getString(R.string.b_folder_lost))
         val cr = ctx.contentResolver
         val dirId = DocumentsContract.getTreeDocumentId(tree)
@@ -132,7 +132,7 @@ object AutoBackup {
             ?: throw IOException("Can't create a file in that folder")
         try {
             val out = cr.openOutputStream(doc, "w") ?: throw IOException("Can't write to that folder")
-            out.use { Store.exportZip(it, json) }
+            out.use { Store.exportZip(it, backup) }
         } catch (t: Throwable) {
             // A half-written zip would count as the newest backup and push a good one out when pruning.
             try {

@@ -12,7 +12,6 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -36,7 +35,7 @@ class FolderPanel(private val act: HomeActivity, val folder: FolderItem) : Frame
     private val grid = CellGrid(act, cols, 1).apply { fixedCellHeight = slotH }
     private val scroll = ScrollView(act)
     private val card = LinearLayout(act)
-    private val title = EditText(act)
+    private val title = PrivateEditText(act)
 
     init {
         setBackgroundColor(pal.scrim)

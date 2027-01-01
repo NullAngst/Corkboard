@@ -35,6 +35,9 @@ import kotlin.math.roundToInt
 
 const val REQ_ROLE = 21
 
+/** How long after a page change an empty page is removed. Long enough for the slide to finish. */
+private const val PRUNE_DELAY_MS = 400L
+
 /** Height of the empty band above the grid where the Remove and Uninstall bar appears. */
 const val TOP_BAND_DP = 48f
 
@@ -112,13 +115,14 @@ class HomeActivity : Activity() {
     private var dialog: AlertDialog? = null
     private var backCallback: Any? = null
     private val appsListener: () -> Unit = { if (dnd.active) dnd.rebindPending = true else rebind() }
-    private val shortcutsListener: () -> Unit = { if (!dnd.active) rebind() }
+    private val shortcutsListener: () -> Unit = { if (dnd.active) dnd.rebindPending = true else rebind() }
     private val dotsListener: () -> Unit = { Dots.refresh(root) }
 
     // ---- Lifecycle ----
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(null)
+        keepScreenPrivate(this)
         Store.init(this)
         Apps.init(this)
         Shade.init(this)
@@ -205,6 +209,8 @@ class HomeActivity : Activity() {
         if (Apps.listener === appsListener) Apps.listener = null
         if (Apps.shortcutsListener === shortcutsListener) Apps.shortcutsListener = null
         if (Dots.listener === dotsListener) Dots.listener = null
+        // A drag ends with its window, and Android may not say so: don't leave app changes waiting for it.
+        if (dnd.active) Apps.dragging = false
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -266,7 +272,7 @@ class HomeActivity : Activity() {
         dock = CellGrid(this, Store.layout.settings.columns, 1)
         workspace.onPageChanged = { i ->
             dots.current = i
-            if (!dnd.active) handler.postDelayed({ prunePages() }, 400)
+            if (!dnd.active) handler.postDelayed({ prunePages() }, PRUNE_DELAY_MS)
         }
         val m = (8 * d).roundToInt()
         homeCol.addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -416,7 +422,13 @@ class HomeActivity : Activity() {
         ?: (resources.displayMetrics.heightPixels * 0.7f / Store.layout.settings.rows)
 
     private fun prunePages() {
-        if (dnd.active) return
+        // A menu or the widget resize frame is tied to what's on screen now: the next page change prunes.
+        if (dnd.active || overlay != null) return
+        // Pruning moves the pages to their resting place, which would cut off a swipe under way.
+        if (workspace.held) {
+            handler.postDelayed({ prunePages() }, PRUNE_DELAY_MS)
+            return
+        }
         val l = Store.layout
         val before = l.pages.size
         val cur = l.pruneEmptyPages(workspace.current)

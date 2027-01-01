@@ -90,6 +90,7 @@
     <string name="widget_generic">Widget</string>
     <string name="widget_app_missing">Die App dieses Widgets ist nicht installiert</string>
     <string name="no_widgets">Keine installierte App bietet ein Widget an.</string>
+    <string name="search_none">Nichts passt zu dieser Suche</string>
     <string name="work_suffix">%1$s (Arbeit)</string>
     <string name="widget_size">%1$s\n%2$d × %3$d</string>
     <string name="cant_resize_widget">Die Größe dieses Widgets kann nicht geändert werden</string>
