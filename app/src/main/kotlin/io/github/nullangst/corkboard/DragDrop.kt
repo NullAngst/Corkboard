@@ -106,6 +106,7 @@ class DragDrop(private val act: HomeActivity) {
             drag = null
             return false
         }
+        Apps.dragging = true
         Haptics.play(v, Haptics.LIFT, Haptics.Fx.LIFT)
         if (st.source == Src.PAGE || st.source == Src.DOCK || st.source == Src.FOLDER) v.visibility = View.INVISIBLE
         return true
@@ -533,6 +534,8 @@ class DragDrop(private val act: HomeActivity) {
         clearTarget(st)
         drag = null
         if (!result) st.view?.visibility = View.VISIBLE
+        // Installs and removals that came in meanwhile are put in place now.
+        Apps.dragging = false
         if (st.pendingMenu) {
             // Let go without moving: the menu opened at the long-press is still up. Only put it back
             // if something closed it in the meantime.

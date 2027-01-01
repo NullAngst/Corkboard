@@ -17,7 +17,6 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -50,6 +49,7 @@ class IconEditActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        keepScreenPrivate(this)
         Store.init(this)
         Apps.init(this)
         target = intent.getStringExtra("target") ?: run {
@@ -211,7 +211,7 @@ class IconEditActivity : Activity() {
             build()
         })
         if (custom) {
-            val et = EditText(this).apply {
+            val et = PrivateEditText(this).apply {
                 setText(s.background)
                 setTextColor(pal.text)
                 setHintTextColor(pal.textDim)

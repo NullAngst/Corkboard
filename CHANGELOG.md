@@ -2,6 +2,34 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
+## 2027.01.01 - v3.6.0 - Privacy and security, drawer search, bug fixes - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.6.0)
+
+* SECURITY: Fixed any app on Android 12 to 14 being able to keep Corkboard busy rebuilding the home screen. It listened for profile messages that those versions let any app send.
+* SECURITY: Fixed backups carrying things a restore never uses: a list of every app on the phone, the backup folder, the privacy switches and, where swipe down for notifications had failed, the exact phone and Android build. They're left out now. Backups made before this still have them, and still restore.
+* SECURITY: Fixed private space apps counting as work apps if Android failed to say which kind of profile they're in. That would have put them in the layout and in backups. They're left out until Android answers.
+* SECURITY: Fixed a shortcut name full of line breaks pushing the name of the app that's asking out of the "Add to home screen?" dialog.
+* SECURITY: Fixed a small zip file that unpacks to gigabytes keeping the phone busy when imported as a backup. Anything over 64 MB unpacked is refused.
+* Added a request to keyboards not to learn from what you type in Corkboard. Autofill services, spell checkers and Android's content capture are kept away from its screens too.
+* Added protection for the open Private tab. It's blank in screen recordings and screen sharing, and accessibility services that aren't accessibility tools can't read it. TalkBack still can.
+* Added a message when nothing matches a search, in the drawer and the widget picker.
+* Fixed the drawer's search showing the end of the results if you had scrolled down before typing. Switching tabs and opening the drawer again go back to the top too.
+* Fixed Enter in an empty drawer search opening the first app in the list.
+* Fixed the widget picker freezing while it loads every preview, and crashing on an oversized one. Previews load one by one now.
+* Fixed an app with a broken or oversized icon being able to crash the home screen on every start. It gets Android's default icon.
+* Fixed an app that's installed or uninstalled while you drag an icon leaving a dead icon behind, or two icons in one spot.
+* Fixed Remove on a "Can't load widget" box doing nothing after an Undo.
+* Fixed removing one pinned shortcut breaking the same app's other ones if Android couldn't list them at that moment.
+* Fixed pages and the drawer jumping when a second finger touches the screen or lifts during a swipe, and a swipe being cut off when an empty page is cleaned up.
+* Fixed phones set to a right-to-left language: Remove and Uninstall were swapped, long-press menus opened on the wrong side, and the letter strip covered icons.
+* Fixed a layout without its Apps button leaving no way to open the drawer. The button comes back.
+* Fixed the most used counts staying on the phone when a damaged layout file had reset the switch to off.
+* Changed the widget picker's search to ignore accents, like the drawer's.
+* Changed typing in the drawer's search to no longer sort every app again for each letter.
+* Changed release builds to start without cached files from earlier runs.
+* Changed README.md and maintenance.md to the current Better Changelogs layout.
+
+Why: a full review for bugs, security and privacy. All of these came from reading the code, none from a report.
+
 ## 2026.12.30 - v3.5.0 - Keyboard covering menus, vanishing icons - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.5.0)
 
 * Fixed the keyboard covering the long-press menu in the drawer. Opening any menu puts the keyboard away now, and what you typed in the search stays.
@@ -45,7 +73,7 @@ Why: a full code review. The dropped icon, the drawer shortcuts and the Shape ch
 
 Why: routine Dependabot updates.
 
-## 2026.12.11 - v3.3.0 - Bug fixes and performance
+## 2026.12.11 - v3.3.0 - Bug fixes and performance - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.3.0)
 
 * Drawer: a quick fling down closes it again. The fling speed was measured in the drawer's own coordinates, and since the drawer follows the finger while closing, the finger barely moved in them, so a fling read as no fling and the drawer sprang back open unless dragged past a quarter of the screen
 * Drawer search: Enter on a hardware keyboard opens the top app once instead of twice. Android calls the search box's action on key down and again on key up; it now acts on key up only. This also stops one open counting twice toward Most used apps
@@ -60,14 +88,14 @@ Why: routine Dependabot updates.
 
 Why: requested review for bugs and optimizations. The fling and Enter fixes are user-visible bugs; the shortcut change was the largest needless cost, since it ran on a timer set by other apps; the rest trims repeated work on paths that run per icon or per keystroke.
 
-## 2026.11.27 - v3.2.0 - Drawer bug fix
+## 2026.11.27 - v3.2.0 - Drawer bug fix - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.2.0)
 
 * The first app in the drawer opens on tap again. This covers the top-left app in the full list and the first search result. Enter already worked
 * TalkBack can reach that first app again, since it was missing from the accessibility tree too
 
 Why: reported bug, introduced by the Most used apps change earlier today. To size each drawer cell (the Most used row is a little taller), the drawer gave every cell fresh layout params. GridView builds the first cell early to measure itself and leaves a mark in that cell's params so it gets properly attached later. Fresh params wiped the mark, so the first cell was drawn but never attached to the window, and its tap never ran. Cells now keep their params and only the height changes.
 
-## 2026.11.27 - v3.1.0 - Most used apps, adaptive drawer
+## 2026.11.27 - v3.1.0 - Most used apps, adaptive drawer - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.1.0)
 
 * New Privacy switch, Most used apps, off by default. With it on, the first row of the drawer's Personal and Work tabs shows the apps you open most, most used first, with a line under the row. It is one row wide and hides while you search
 * More-opened apps win ties in search, so of two apps that both start with what you typed, the one you use more comes first
@@ -78,7 +106,7 @@ Why: reported bug, introduced by the Most used apps change earlier today. To siz
 
 Why: requested. The most used row makes common apps one tap away, and the tie-break settles cases like Insget and Instagram both matching "ins". Counting stays inside Corkboard so no usage permission is needed, and it's off by default because it is a record of what gets opened.
 
-## 2026.11.27 - v3.0.0 - Search order
+## 2026.11.27 - v3.0.0 - Search order - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v3.0.0)
 
 * Drawer search puts the best matches first: apps whose name starts with what you typed, then apps with a later word starting with it, then apps that only contain it. Alphabetical within each group. Typing "ins" now lists Insget and Instagram before Universal Installer, and Gubbins last
 * Since Enter opens the top result, it now opens the app whose name starts with what you typed
@@ -86,7 +114,7 @@ Why: requested. The most used row makes common apps one tap away, and the tie-br
 
 Why: requested. Search kept the drawer's alphabetical order, so a name that only contained the typed letters could come first and Enter would open it.
 
-## 2026.11.26 - v2.9.0 - Widget resize fix
+## 2026.11.26 - v2.9.0 - Widget resize fix - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.9.0)
 
 * A widget made as wide as the grid can be resized back down again. Its minimum size never counts as more than the size it was placed at, the same rule Pixel Launcher (Launcher3) follows
 * A widget's minimum resize size is ignored when it is larger than its minimum size, as Android's documentation says it should be
@@ -94,7 +122,7 @@ Why: requested. Search kept the drawer's alphabetical order, so a name that only
 
 Why: reported bug. A widget whose minimum width needs more cells on Corkboard's grid than the app expected was placed at its default size, could be grown to full width, and then couldn't be made smaller again. The handles took the touch but had nowhere smaller to go.
 
-## 2026.11.26 - v2.8.0 - Bug fixes, Material You theme
+## 2026.11.26 - v2.8.0 - Bug fixes, Material You theme - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.8.0)
 
 * Widget resize: the handles near the left and right screen edges no longer trigger Android's back gesture under gesture navigation. Their grab areas are kept out of the edge gesture zone
 * Private space: the Settings button in the Private tab now opens Android's private space settings (Android 16+). Android was silently dropping the launch, since the launcher has to say it allows that kind of start
@@ -105,14 +133,14 @@ Why: reported bug. A widget whose minimum width needs more cells on Corkboard's 
 
 Why: reported bugs (resize near the screen edges, the Settings button doing nothing) and a requested theme. The TalkBack issue turned up while testing on the emulator.
 
-## 2026.11.26 - v2.7.0 - UX tweak
+## 2026.11.26 - v2.7.0 - UX tweak - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.7.0)
 
 * The coming-home animation is a little quicker: each icon rises in 240 ms instead of 300, and rows follow each other 18 ms apart instead of 22. With a full grid the motion ends about a fifth sooner. The wait for Android's own close transition is unchanged
 * The timings are named constants at the top of EnterAnimation.kt, so they're easy to adjust
 
 Why: the animation felt slightly slow after pressing Home.
 
-## 2026.11.25 - v2.6.0 - Privacy page, notification dots, private space, undo, letter strip, code split into feature files
+## 2026.11.25 - v2.6.0 - Privacy page, notification dots, private space, undo, letter strip, code split into feature files - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.6.0)
 
 * New Settings, Privacy page: a switch for each feature that needs extra access, all off until turned on, each saying why it's off. Below them, every permission the installed app asks Android for, read from the app itself
 * Notification dots, off by default. They need Android's Notification access, which can read every notification; Corkboard reads only which app each one is from, keeps that in memory, and never stores it. The listener ships disabled, so Android can't connect to it until the switch is on. Dot color: from the app icon, or the theme accent
@@ -130,7 +158,7 @@ Why: the animation felt slightly slow after pressing Home.
 
 Why: requested features, with privacy-respecting defaults: nothing that needs extra access is on until it's chosen. Splitting the code by feature makes each part small enough to read and audit on its own. The tests and the library check keep the two things most likely to break quietly (layout repair, no extra libraries) from regressing.
 
-## 2026.11.25 - v2.5.0 - Long-press fixes
+## 2026.11.25 - v2.5.0 - Long-press fixes - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.5.0)
 
 * Long-pressing an app, folder, shortcut or widget opens its menu right away, while the finger is still down, like Pixel Launcher. Let go to use the menu, or keep moving: the menu closes and the drag carries on. Before, the menu only appeared after letting go
 * Same in the drawer and in open folders
@@ -138,7 +166,7 @@ Why: requested features, with privacy-respecting defaults: nothing that needs ex
 
 Why: the menu waiting for release felt broken next to Pixel Launcher. The Rename bug turned up while checking it on an Android 15 emulator.
 
-## 2026.11.25 - v2.4.0 - New app icon
+## 2026.11.25 - v2.4.0 - New app icon - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.4.0)
 
 * New launcher icon: a heavy round C in cream with a copper pin as its full stop, on ink (#15191C). It replaces the tilted verdigris pushpin
 * The themed icon (Android 13+) is the same C and dot as one silhouette
@@ -146,13 +174,13 @@ Why: the menu waiting for release felt broken next to Pixel Launcher. The Rename
 
 Why: the old icon's shading, patina speckle and mid teal background read as AI-made. This one was picked from five flat designs shown in four deep palettes.
 
-## 2026.11.25 - v2.3.0 - Dependency bump
+## 2026.11.25 - v2.3.0 - Dependency bump - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.3.0)
 
 * Changed the Android Gradle Plugin from 9.5.2 to 9.5.3, and the gradle/actions GitHub Action from 5 to 6
 
 Why: routine Dependabot updates. This release had no entry until 2026.12.23.
 
-## 2026.11.25 - v2.2.0 - Bug fixes and security hardening
+## 2026.11.25 - v2.2.0 - Bug fixes and security hardening - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.2.0)
 
 * Fixed: a widget dragged to a new spot turned invisible there until the launcher restarted
 * Fixed: a long-press on a widget could fire twice, buzzing twice and opening the widget's menu over the drag
@@ -181,7 +209,7 @@ Why: routine Dependabot updates. This release had no entry until 2026.12.23.
 
 Why: a full code review and security pass. Checked on an Android 15 emulator with a deliberately broken layout, a 10000 x 10000 icon image, oversized and hostile backup zips, a corrupt layout file, and test apps that request a pinned shortcut and provide a widget.
 
-## 2026.11.25 - v2.1.0 - UX polish
+## 2026.11.25 - v2.1.0 - UX polish - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.1.0)
 
 * Coming back to the home screen from an app, the dock, icons and widgets now rise, grow and fade in, dock first and then the grid from the bottom row up, instead of appearing all at once
 * The entry waits for Android's own close transition (up to 220 ms) so it plays on screen rather than under the closing app
@@ -206,7 +234,7 @@ Why: returning home looked abrupt next to the unlock and recents transitions. Ti
 
 Why: bug reports and requests from real-device use, checked on an Android 15 emulator over adb, including the vibrator's own log of what played.
 
-## 2026.11.24 - v2.0.0 - UX additions
+## 2026.11.24 - v2.0.0 - UX additions - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v2.0.0)
 
 * Haptics through Android's built-in effects: master switch plus a switch per moment (drawer, lift, folder, place, reorder, page flip, Remove and Uninstall)
 * Home screen stays in the natural orientation; "Allow home screen rotation" setting
@@ -217,7 +245,7 @@ Why: bug reports and requests from real-device use, checked on an Android 15 emu
 
 Why: requested additions to make rearranging and backups feel like Pixel Launcher without new permissions or dependencies.
 
-## 2026.11.24 - v1.5.0 - Bug fixes
+## 2026.11.24 - v1.5.0 - Bug fixes - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v1.5.0)
 
 * Fixed: no gestures worked on an empty home screen (no drawer, no long-press menu, no page swipes). The gesture code read Android's built-in View.getOverlay(), which is never empty, instead of the launcher's own menu overlay, so it always thought a menu was open
 * Fixed: a quick swipe up could close the drawer instead of opening it when the first frame of the drawer was slow to draw; the drawer now uses the lift-off point and opens on any upward swipe past a fifth of the screen or any upward fling
@@ -230,7 +258,7 @@ Why: requested additions to make rearranging and backups feel like Pixel Launche
 
 Why: the first real-device install showed a dead home screen. Reproduced and verified on an Android 15 emulator driven over adb.
 
-## 2026.11.24 - v1.0.0 - Feature update
+## 2026.11.24 - v1.0.0 - Feature update - Release [here](https://github.com/NullAngst/Corkboard/releases/tag/v1.0.0)
 
 * Themed icons on Android 13+: each app's monochrome layer tinted with the wallpaper colors, toggle in settings, off by default
 * Themed icons fall back to the normal icon when an app has no monochrome layer, the layer draws nothing, a custom image is set, or Android throws; launcher theme colors stand in if the wallpaper colors can't be read

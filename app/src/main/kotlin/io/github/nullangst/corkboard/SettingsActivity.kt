@@ -36,6 +36,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        keepScreenPrivate(this)
         Store.init(this)
         Apps.init(this)
         Shade.init(this)
@@ -440,11 +441,11 @@ class SettingsActivity : Activity() {
             }
             reqExport -> {
                 // The layout is read here on the main thread; the zip, with every icon, is written off it.
-                val json = Store.backupJson()
+                val backup = Store.backup()
                 val app = applicationContext
                 Thread {
                     val ok = try {
-                        openEmptied(app.contentResolver, uri).use { Store.exportZip(it, json) }
+                        openEmptied(app.contentResolver, uri).use { Store.exportZip(it, backup) }
                         true
                     } catch (_: Exception) {
                         false
@@ -487,25 +488,15 @@ class SettingsActivity : Activity() {
             } catch (_: Exception) {
             }
         }
-        // These belong to this phone, not the backup: the backup folder's permission doesn't travel
-        // in a zip, and the swipe-down check is per Android build.
-        val here = Store.layout.settings
-        restored.settings.autoBackupOn = here.autoBackupOn
-        restored.settings.autoBackupUri = here.autoBackupUri
-        restored.settings.autoBackupFreq = here.autoBackupFreq
-        restored.settings.autoBackupKeep = here.autoBackupKeep
-        restored.settings.lastAutoBackup = here.lastAutoBackup
-        restored.settings.autoBackupError = here.autoBackupError
-        restored.settings.shadeBroken = here.shadeBroken
-        // Privacy switches stay as they are on this phone. Off is the default, and a backup never turns one on.
-        restored.settings.dots = here.dots
-        restored.settings.privateSpace = here.privateSpace
-        restored.settings.mostUsed = here.mostUsed
+        // Automatic backup and the privacy switches stay as they are on this phone. A backup never turns one on.
+        restored.settings.keepPhoneOnly(Store.layout.settings)
+        // Apps this phone already has are not "new"; don't scatter them on the home screen. Before the
+        // layout is swapped in, so it is never saved without them.
+        Apps.reload()
+        restored.seen.addAll(Store.layout.seen)
+        restored.seen.addAll(Apps.apps.keys.map { it.toString() })
         Store.commitImport(im)
         Store.replace(restored)
-        Apps.reload()
-        // Apps installed here but not in the backup are not "new"; don't scatter them on the home screen.
-        restored.seen.addAll(Apps.apps.keys.map { it.toString() })
         Apps.reconcile(hold = false)
         IconRenderer.clear()
         DiskIcons.clearAll(app)

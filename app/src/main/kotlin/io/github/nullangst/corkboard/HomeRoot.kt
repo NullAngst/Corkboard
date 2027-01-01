@@ -105,6 +105,13 @@ class HomeRoot(private val act: HomeActivity) : FrameLayout(act) {
                     }
                 }
             }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> if (ev.actionIndex == 0) {
+                // The swipe follows the event's first finger, and that just became another one. Measure from
+                // the new one, or the pages and the drawer jump by the distance between the two.
+                val (old, new) = if (ev.actionMasked == MotionEvent.ACTION_POINTER_UP) 0 to 1 else 1 to 0
+                downX += ev.getX(new) - ev.getX(old)
+                downY += ev.getY(new) - ev.getY(old)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPress)
                 vt?.computeCurrentVelocity(1000)

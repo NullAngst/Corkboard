@@ -53,7 +53,20 @@ object Apps {
     /** Apps on the home screen that Android stopped listing, kept until [missing] says they are gone. */
     private val held = HashMap<AppKey, AppInfo>()
     private val missing = MissingApps()
-    private val recheck = Runnable { if (reconcile()) listener?.invoke() }
+    private val recheck = Runnable { if (dragging) waiting = true else if (reconcile()) listener?.invoke() }
+
+    /**
+     * An icon is being dragged. Installs and removals wait until it is down: one that changed the
+     * layout mid-drag could bring back the icon of an app that is gone, or put two icons in one cell.
+     */
+    var dragging = false
+        set(value) {
+            field = value
+            if (value || !waiting) return
+            waiting = false
+            changed(null)
+        }
+    private var waiting = false
 
     /** The private profile's serial, if there is one, whether or not the switch is on. */
     var privateSerial: Long? = null
@@ -87,7 +100,7 @@ object Apps {
 
     fun isWork(serial: Long) = serial != me && serial != privateSerial
 
-    fun workUser(): UserHandle? = la.profiles.firstOrNull { it != Process.myUserHandle() && !PrivateSpace.isPrivateProfile(it) }
+    fun workUser(): UserHandle? = la.profiles.firstOrNull { it != Process.myUserHandle() && PrivateSpace.isPrivateProfile(it) == false }
 
     /** An app in any profile Corkboard shows, private space included, or one missing for the moment. */
     fun find(key: AppKey): AppInfo? = apps[key] ?: privateApps[key] ?: held[key]
@@ -127,7 +140,9 @@ object Apps {
         val trusted = HashSet<Long>()
         for (user in la.profiles) {
             val s = serial(user)
-            val isPrivate = PrivateSpace.isPrivateProfile(user)
+            // Android won't say what this profile is. It could be the private space, so its apps are
+            // left out for now rather than saved with the rest.
+            val isPrivate = PrivateSpace.isPrivateProfile(user) ?: continue
             if (isPrivate) {
                 privateSerial = s
                 // Switched off: not even listed.
@@ -321,6 +336,10 @@ object Apps {
 
     private fun changed(pkg: String?) {
         if (pkg != null) IconRenderer.clearPackage(pkg)
+        if (dragging) {
+            waiting = true
+            return
+        }
         reconcile()
         listener?.invoke()
     }
@@ -372,10 +391,14 @@ object Apps {
             addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE)
             addAction(Intent.ACTION_MANAGED_PROFILE_UNLOCKED)
-            // Any kind of profile, private space included: added, removed, locked or unlocked.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Any kind of profile, private space included: added, removed, locked or unlocked. Only from
+            // the Android version that sends each: before that, any app could send it and keep Corkboard
+            // busy rebuilding the home screen.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 addAction(Intent.ACTION_PROFILE_ADDED)
                 addAction(Intent.ACTION_PROFILE_REMOVED)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 addAction(Intent.ACTION_PROFILE_AVAILABLE)
                 addAction(Intent.ACTION_PROFILE_UNAVAILABLE)
             }
@@ -386,7 +409,7 @@ object Apps {
                 changed(null)
             }
         }
-        // Protected system broadcasts, so exported is correct here.
-        app.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+        // Only Android itself sends these, so no other app gets to.
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
     }
 }

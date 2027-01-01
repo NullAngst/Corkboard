@@ -93,7 +93,8 @@ class DropBar(private val act: HomeActivity) {
         if (!r.contains(x, y)) return Target.NONE
         val both = remove.visibility == View.VISIBLE && uninstall.visibility == View.VISIBLE
         return when {
-            both -> if (x < r.centerX()) Target.REMOVE else Target.UNINSTALL
+            // Right to left puts Remove on the right.
+            both -> if ((x < r.centerX()) == (remove.left < uninstall.left)) Target.REMOVE else Target.UNINSTALL
             remove.visibility == View.VISIBLE -> Target.REMOVE
             else -> Target.UNINSTALL
         }

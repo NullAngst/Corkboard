@@ -98,11 +98,11 @@ jobs:
       # gradle-wrapper.jar is a binary in the repo that runs on every build: check it is a real Gradle release.
       - uses: gradle/actions/wrapper-validation@v6
 
+      # No Gradle cache here, unlike in the check job: nothing an earlier run stored can end up in the signed APK.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-          cache: gradle
 
       - name: Decode signing keystore
         env:

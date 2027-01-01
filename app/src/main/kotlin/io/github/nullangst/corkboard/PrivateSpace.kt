@@ -9,6 +9,7 @@ import android.app.Activity
 import android.app.ActivityOptions
 import android.content.pm.LauncherUserInfo
 import android.os.Build
+import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
 import android.widget.Toast
@@ -28,12 +29,16 @@ object PrivateSpace {
 
     fun enabled() = supported && Store.layout.settings.privateSpace
 
-    fun isPrivateProfile(user: UserHandle): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
+    /**
+     * Whether [user] is a private space, or null when Android doesn't say. Code that would save or
+     * show an app has to treat null as private, or one failed lookup puts private apps in the layout.
+     */
+    fun isPrivateProfile(user: UserHandle): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM || user == Process.myUserHandle()) return false
         return try {
-            Apps.la.getLauncherUserInfo(user)?.userType == UserManager.USER_TYPE_PROFILE_PRIVATE
+            Apps.la.getLauncherUserInfo(user)?.let { it.userType == UserManager.USER_TYPE_PROFILE_PRIVATE }
         } catch (_: Exception) {
-            false
+            null
         }
     }
 

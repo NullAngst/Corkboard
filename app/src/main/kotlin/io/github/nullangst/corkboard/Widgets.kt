@@ -32,8 +32,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -163,7 +163,8 @@ class Widgets(private val act: HomeActivity) {
             info == null -> frame.addView(errorBox(act, act.getString(R.string.cant_load_widget)) { act.removeItem(item) })
             else -> {
                 val hv = host.createView(act, item.widgetId, info)
-                if (hv is HostView) hv.onRemove = { act.removeItem(item) }
+                // The frame outlives the item it was made for: Undo reads every item in anew.
+                if (hv is HostView) hv.onRemove = { act.removeItem(frame.item) }
                 frame.addView(hv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
                 frame.onSize = { w, h -> reportSize(hv, w, h) }
                 frames[item.widgetId] = frame
@@ -403,7 +404,7 @@ class Widgets(private val act: HomeActivity) {
         val pal = act.pal
         val d = density
         // Private space widgets would put its apps on the home screen and in backups, so they aren't offered.
-        val providers = Apps.la.profiles.filter { !PrivateSpace.isPrivateProfile(it) }.flatMap { u ->
+        val providers = Apps.la.profiles.filter { PrivateSpace.isPrivateProfile(it) == false }.flatMap { u ->
             try {
                 awm.getInstalledProvidersForProfile(u)
             } catch (_: Exception) {
@@ -417,15 +418,11 @@ class Widgets(private val act: HomeActivity) {
         val serials = HashMap<android.os.UserHandle, Long>()
         fun serialOf(info: AppWidgetProviderInfo) = serials.getOrPut(info.profile) { Apps.serial(info.profile) }
         val labels = providers.associateWith { it.loadLabel(act.packageManager)?.toString().orEmpty() }
-        // Loaded once per picker, not on every keystroke in the search box.
-        val previews = HashMap<AppWidgetProviderInfo, android.graphics.drawable.Drawable?>()
-        fun previewOf(info: AppWidgetProviderInfo) = previews.getOrPut(info) {
-            try {
-                info.loadPreviewImage(act, 0) ?: info.loadIcon(act, 0)
-            } catch (_: Exception) {
-                null
-            }
-        }
+        // What the search looks through: widget and app name, without case or accents, like the drawer's.
+        val searchable = providers.associateWith { Search.fold(labels[it] + "\n" + appLabel(it.provider.packageName, serialOf(it))) }
+        val previewW = (150 * d).toInt()
+        val previewH = (96 * d).toInt()
+        val previews = WidgetPreviews(act, previewW, previewH)
         val cellW = act.pageCellW()
         val cellH = act.pageCellH()
         val cols = Store.layout.settings.columns
@@ -438,14 +435,11 @@ class Widgets(private val act: HomeActivity) {
 
         fun fill(query: String) {
             list.removeAllViews()
-            val q = query.trim().lowercase()
-            val shown = providers.filter { p ->
-                q.isEmpty() || labels[p].orEmpty().lowercase().contains(q) ||
-                    appLabel(p.provider.packageName, serialOf(p)).lowercase().contains(q)
-            }
+            val q = Search.fold(query.trim())
+            val shown = providers.filter { searchable[it].orEmpty().contains(q) }
             val groups = shown.groupBy { it.provider.packageName to serialOf(it) }
             if (groups.isEmpty()) list.addView(TextView(act).apply {
-                text = act.getString(R.string.no_widgets)
+                text = act.getString(if (providers.isEmpty()) R.string.no_widgets else R.string.search_none)
                 setTextColor(pal.textDim)
                 setPadding(0, (16 * d).toInt(), 0, 0)
             })
@@ -465,13 +459,10 @@ class Widgets(private val act: HomeActivity) {
                         background = pal.card(act, pal.surface, 16f)
                         setPadding((10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
                     }
-                    val preview = ImageView(act).apply {
-                        adjustViewBounds = true
-                        maxHeight = (110 * d).toInt()
-                        maxWidth = (150 * d).toInt()
-                        setImageDrawable(previewOf(info))
-                    }
-                    row.addView(preview, LinearLayout.LayoutParams((150 * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+                    // A fixed box: pictures arrive one by one, and the list must not shift under the finger.
+                    val preview = ImageView(act).apply { scaleType = ImageView.ScaleType.CENTER_INSIDE }
+                    previews.into(preview, info)
+                    row.addView(preview, LinearLayout.LayoutParams(previewW, previewH))
                     row.addView(TextView(act).apply {
                         text = act.getString(R.string.widget_size, labels[info], sp.x, sp.y)
                         setTextColor(pal.text)
@@ -492,9 +483,10 @@ class Widgets(private val act: HomeActivity) {
             }
         }
 
-        val search = EditText(act).apply {
+        val search = PrivateEditText(act).apply {
             hint = act.getString(R.string.search_widgets)
             isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextColor(pal.text)
             setHintTextColor(pal.textDim)
             background = pal.card(act, pal.surface, 24f)
@@ -509,6 +501,10 @@ class Widgets(private val act: HomeActivity) {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(pal.bg)
             isClickable = true
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) = previews.close()
+            })
         }
         column.addView(TextView(act).apply {
             text = act.getString(R.string.widgets)
@@ -539,15 +535,15 @@ class Widgets(private val act: HomeActivity) {
         val mx = maxSpan(info, grid.cellW, grid.cellH, cols, rows).let { Point(maxOf(it.x, mn.x, item.w), maxOf(it.y, mn.y, item.h)) }
         mn.x = minOf(mn.x, item.w)
         mn.y = minOf(mn.y, item.h)
-        val page = l.pageOf(item)
-        if (page < 0) return
+        if (l.pageOf(item) < 0) return
         val overlay = ResizeOverlay(
             act, grid, item, mn, mx,
             info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0,
             info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0,
         ) { x, y, w, h ->
-            val g = l.occupancy(l.pages[page], cols, rows, exclude = item)
-            if (Layout.fits(g, x, y, w, h)) {
+            // Looked up again: the widget can be gone by now, or its page have another number.
+            val on = l.pages.getOrNull(l.pageOf(item))
+            if (on != null && Layout.fits(l.occupancy(on, cols, rows, exclude = item), x, y, w, h)) {
                 item.x = x
                 item.y = y
                 item.w = w

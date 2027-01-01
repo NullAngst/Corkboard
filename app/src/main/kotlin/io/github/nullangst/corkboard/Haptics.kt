@@ -43,11 +43,13 @@ object Haptics {
 
     fun init(ctx: Context) {
         if (vibrator != null) return
+        // The app's context, not the home screen's: the vibrator holds on to whichever it gets.
+        val app = ctx.applicationContext
         vibrator = try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                ctx.getSystemService(VibratorManager::class.java)?.defaultVibrator
+                app.getSystemService(VibratorManager::class.java)?.defaultVibrator
             } else {
-                ctx.getSystemService(Vibrator::class.java)
+                app.getSystemService(Vibrator::class.java)
             }
         } catch (_: Throwable) {
             null

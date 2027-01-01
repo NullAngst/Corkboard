@@ -5,6 +5,7 @@
  */
 package io.github.nullangst.corkboard
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.RectF
@@ -13,7 +14,6 @@ import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -103,7 +103,10 @@ class Menus(private val act: HomeActivity) {
         } else {
             (anchor.bottom + m).roundToInt().coerceAtMost((screenH - bars.bottom - ch - m).coerceAtLeast(bars.top + m))
         }
-        frame.addView(holder, FrameLayout.LayoutParams(cw, ch).apply {
+        // From the left whatever the language: x is counted from there, also right to left.
+        @SuppressLint("RtlHardcoded")
+        val corner = Gravity.TOP or Gravity.LEFT
+        frame.addView(holder, FrameLayout.LayoutParams(cw, ch, corner).apply {
             leftMargin = x
             topMargin = y
         })
@@ -232,7 +235,7 @@ class Menus(private val act: HomeActivity) {
         val pal = act.pal
         // Built in the dialog's own theme: from the home screen's dark-based theme the text came out
         // white on a light dialog, so the name looked blank in light mode.
-        val et = EditText(ContextThemeWrapper(act, Themes.dialogTheme(pal))).apply {
+        val et = PrivateEditText(ContextThemeWrapper(act, Themes.dialogTheme(pal))).apply {
             setText(current)
             setSelection(text.length)
             isSingleLine = true

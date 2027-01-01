@@ -22,7 +22,8 @@ class Workspace(ctx: Context) : ViewGroup(ctx) {
     private var dragStart = 0
 
     /** A finger is moving the pages. A widget updating meanwhile lays them out again, and must not snap them back. */
-    private var held = false
+    var held = false
+        private set
     private val fling = 500 * resources.displayMetrics.density
 
     init {
